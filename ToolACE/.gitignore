@@ -1,0 +1,25 @@
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Secrets / local config -- NEVER commit
+.env
+config.local.py
+*.key
+
+# Local model checkpoints (1.6GB+). Let `transformers` download the evaluator
+# on first run instead of vendoring it.
+models/
+
+# Default pipeline outputs (regenerable; keep examples/ tracked)
+toolace_dataset.jsonl
+dataset.jsonl
+smoke.jsonl
+
+# Run logs (regenerable; examples/run_tss_verify.sh reproduces tss_verify.log)
+*.log
+
+# OS noise
+.DS_Store

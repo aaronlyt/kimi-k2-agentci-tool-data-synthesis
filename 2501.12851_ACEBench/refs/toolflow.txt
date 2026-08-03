@@ -1,0 +1,1070 @@
+                                                                   T OOL F LOW: Boosting LLM Tool-Calling
+                                                               Through Natural and Coherent Dialogue Synthesis
+                                                           Zezhong Wang1 * , Xingshan Zeng2† , Weiwen Liu2 , Liangyou Li2 ,
+                                                        Yasheng Wang2 , Lifeng Shang2 , Xin Jiang2 , Qun Liu2 , Kam-Fai Wong1
+                                                            1
+                                                              The Chinese University of Hong Kong, 2 Huawei Noah’s Ark Lab
+                                                                          {zzwang,kfwong}@se.cuhk.edu.hk
+                                                                {zeng.xingshan,liuweiwen8,liliangyou}@huawei.com
+                                                           {wangyasheng,Shang.Lifeng,Jiang.Xin,qun.liu}@huawei.com
+
+                                                                   Abstract                            et al., 2023). However, access to fine-tuning data
+                                                                                                       can be limited. One viable solution is to utilize
+                                                 Supervised fine-tuning (SFT) is a common              LLMs for data synthesis (Basu et al., 2024; Wang
+                                                 method to enhance the tool calling capabilities
+
+
+
+
+arXiv:2410.18447v2 [cs.CL] 17 Mar 2025
+                                                                                                       et al., 2023; Xu et al., 2023; Yu et al., 2024).
+                                                 of Large Language Models (LLMs), with the
+                                                 training data often being synthesized. The cur-
+                                                                                                          A typical tool-calling data synthesis process in-
+                                                 rent data synthesis process generally involves        volves three steps: (1) selecting candidate tool(s),
+                                                 sampling a set of tools, formulating a require-       (2) generating requirements based on those tools,
+                                                 ment based on these tools, and generating the         and (3) creating the call statements (Tang et al.,
+                                                 call statements. However, tools sampled ran-          2023; Liu et al., 2024b). However, the data synthe-
+                                                 domly lack relevance, making them difficult to        sized through this method often lacks realism and
+                                                 combine and thus reducing the diversity of the        naturalness. Randomly sampled tools frequently
+                                                 data. Additionally, current work overlooks the
+                                                                                                       fail to interconnect, making it difficult to combine
+                                                 coherence between turns of dialogues, leading
+                                                 to a gap between the synthesized data and real-       them for complex tasks. Consequently, the require-
+                                                 world scenarios. To address these issues, we          ments for subsequent synthesis tend to be simplis-
+                                                 propose a Graph-based Sampling strategy to            tic, which reduces the diversity and complexity
+                                                 sample more relevant tool combinations, and           of the data. Furthermore, much of the existing re-
+                                                 a Planned-generation strategy to create plans         search focuses solely on generating single-turn tool-
+                                                 that guide the synthesis of coherent dialogues.       calling instructions, neglecting the coherence be-
+                                                 We integrate these two strategies and enable
+                                                                                                       tween dialogue turns (Qin et al., 2023; Yang et al.,
+                                                 multiple agents to synthesize the dialogue data
+                                                 interactively, resulting in our tool-calling data
+                                                                                                       2023). In real-world interactions, LLMs typically
+                                                 synthesis pipeline T OOL F LOW. Data quality          engage with users through dialogues rather than
+                                                 assessments demonstrate improvements in the           single-round Q&A sessions. This creates a gap
+                                                 naturalness and coherence of our synthesized          between Q&A-type training data and its practical
+                                                 dialogues. Finally, we apply SFT on LLaMA-            application, ultimately diminishing the naturalness
+                                                 3.1-8B using 8,000 synthetic dialogues gen-           of the synthesized data.
+                                                 erated with T OOL F LOW. Results show that               To address these two challenges, we propose
+                                                 the model achieves tool-calling performance
+                                                                                                       T OOL F LOW, a tool-calling data synthesis pipeline
+                                                 comparable to or even surpassing GPT-4, while
+                                                 maintaining strong general capabilities.              that employs a graph-based sampling algorithm to
+                                                                                                       improve the correlation among the selected tools
+                                         1       Introduction                                          and a planned-generation strategy to enhance the
+                                                                                                       naturalness and coherence of the synthesized tool
+                                         Enabling Large Language Models (LLMs) to per-                 call dialogues.
+                                         form tool calling significantly enhances their capa-             Specifically, we consider tools with similar pa-
+                                         bilities and practical applications. This requires the        rameters or return values to be related. For instance,
+                                         models to possess strong understanding, reasoning,            both "book_flight" and "get_weather" require pa-
+                                         and instruction-following abilities. Customized               rameters related to location. In practical scenarios,
+                                         fine-tuning is a widely used method to improve the            these two tools are indeed interconnected, as they
+                                         tool-calling capabilities of LLMs (Abdelaziz et al.,          often occur together in travel contexts. Based on
+                                         2024; Patil et al., 2023; Schick et al., 2023; Qin            this assumption, we construct a tool graph that
+                                             * Work done during internship at Huawei Noah’s Ark Lab.   represents the similarity between parameters and
+                                             †
+                                                 Corresponding author                                  return values of the tools. Each node in the graph
+represents a tool, while the edges indicate the rel-             thesis pipeline, with extensive experiments
+evance between pairs of tools. When sampling                     and analyses showing its effectiveness.
+tools, we randomly select a subgraph from this tool
+graph, ensuring that the sampled tools are more            2     Related Works
+likely to interact effectively, thereby facilitating the
+                                                           Integrating external tools with large language mod-
+generation of complex requirements.
+                                                           els (LLMs) significantly broadens their functional
+   On the other hand, before synthesizing dialogues,
+                                                           scope, allowing for more specialized, precise, and
+we first have the LLM create a plan based on the
+                                                           reliable solutions to complex problems (Qin et al.,
+selected subset of tools. This plan outlines the re-
+                                                           2023). There are generally two main strategies
+quests that users need to make in each turn of the
+                                                           for embedding tool-use capabilities into LLMs:
+dialogue. While constructing the plan, the model
+                                                           prompt-based methods and tool-augmented SFT.
+focuses on establishing the dialogue framework
+                                                           Prompt-based methods enable LLMs to utilize
+without worrying about phrasing and details. This
+                                                           tools by providing descriptions and examples of
+approach allows the model to concentrate on the
+                                                           the tools in the prompt, without any incremental
+logical relationships and interactions between re-
+                                                           training (Ruan et al., 2023; Hsieh et al., 2023; Mi-
+quirements, resulting in more coherent demands.
+                                                           alon et al., 2023). ReAct (Yao et al., 2023) is one of
+Additionally, we enable the LLM to incorporate
+                                                           the notable methods within this category. It allows
+non-tool-call requests into the plan. This not only
+                                                           LLMs to switch between reasoning and executing
+enhances the diversity of the conversation content
+                                                           actions to tackle challenging tasks. However, the
+but also facilitates seamless transitions between
+                                                           effectiveness of these approaches can be limited by
+topics, naturally leading to new requirments.
+                                                           the inherent capabilities of the model. On the other
+   We generate dialogues using three agents: User,
+                                                           hand, tool-augmented tuning is attracting increas-
+Assistant, and Tool. Based on the selected tool sub-
+                                                           ing interest due to its direct enhancement of LLM’s
+set and the established plan, these agents interact
+                                                           tool usage capabilities (Abdelaziz et al., 2024; Patil
+to complete the dialogue. By iterating through the
+                                                           et al., 2023; Schick et al., 2023; Qin et al., 2023).
+"sampling-planning-generation" process, we syn-
+                                                           As the limited availability of tool calling datasets,
+thesized a total of 8,000 dialogues. To evaluate the
+                                                           Basu et al. (2024) adapted data from various other
+effectiveness of our proposed method, we conduct
+                                                           domains for application in tool calling studies. Oth-
+a comprehensive ablation study on the graph-based
+                                                           ers (Liu et al., 2024b; Tang et al., 2023; Qin et al.,
+sampling and planning strategy by generating di-
+                                                           2023) mainly synthesized single-turn instructions
+alogues of the same size selectively without these
+                                                           that involve basic tool calling requirements. How-
+modules. We perform a thorough evaluation of the
+                                                           ever, LLMs typically interact with users through di-
+data quality, which demonstrates that T OOL F LOW
+                                                           alogue rather than single-turn Q&A. This mismatch
+can effectively enhance the naturalness, coherence,
+                                                           means the data is unnatural, creating a gap with
+and diversity of the generated dialogues. Finally,
+                                                           real-world scenarios. Our T OOL F LOW focuses on
+we apply supervised fine-tuning to LLaMA-3.1-8B-
+                                                           enhancing the coherence and naturalness of dia-
+Instruct (Dubey et al., 2024) using the synthesized
+                                                           logues in data synthesis, making it more aligned
+data and validate improvements in the model’s tool-
+                                                           with actual applications.
+calling capabilities while preserving its general
+abilities, with T OOL F LOW.                               3     Methodology
+   We summarize our contributions into the follow-
+ing three key points:                                      To generate realistic and coherent dialogues, we
+   • We propose a Graph-based Sampling strategy            propose a three-step data synthesis process: (1)
+      to select related tools, aiming to enhance the       Selecting a tool subset using graph-based sam-
+      diversity and complexity of synthetic tool call-     pling; (2) Generating a dialogue plan based on
+      ing requirements.                                    the selected tool subset; (3) Synthesizing dialogues
+                                                           guided by the tool subset and dialogue plan.
+   • We introduce a Planned-Generation strategy
+     to improve the naturalness and coherence of           3.1    Graph-based Sampling for Tool Selection
+     synthetic dialogues.
+                                                           Tool calling data synthesis generally starts by se-
+   • We integrate these two strategies and propose         lecting one or more tools from the available toolset.
+     T OOL F LOW, a tool calling dialogue data syn-        While much of the previous work overlooks the
+ Step 1. Graph-based Sampling                     Step 2. Planned-Generation            Step 3. Synthesize Dialogues Using Agents
+
+               track_package(…)                          Dialogue Plan
+                                                                                       User                                         Assistant                                        Tool
+ …                                           …    1. (tool call request) Book a
+                      location                                                                “Check the current exchange rate                   {name: get_currency_rate,
+                                                     ticket.                                                                              parameters: {base: USD, target: EUR, …}}
+                                                                                              and local weather conditions.”
+                                                  2. (chitchat request) Ask for
+     book_ticket(…)              get_weather(…)
+                                                     travel advices.                                                                              {currency_rate: 0.91, …}
+                                                  3. (tool call request) Check
+ …                      date                                                                                                                       {name: get_weather,
+                                                     Paris weather and the USD-               “The current exchange rate is 0.91.           parameters: {location: Paris, date: …}
+                                                     EUR exchange rate.                       The weather in Paris for the next
+     get_currency_rate(…)                …                                                    week is …”                                          {temperature: 20℃, …}
+                                                                 …
+
+
+
+
+Figure 1: The pipeline of dialogue synthesis. The left side shows the Tool Graph with blue boxes representing tools
+and purple boxes representing parameters or return values. In the middle is the dialogue synthesis plan generated
+according to sampled tools. On the right is an example of data synthesis by the User, Assistant, and Tool agents.
+
+
+significance of tool selection (Qin et al., 2023; Patil                           represented as "Date: Departure date, format as
+et al., 2023), relying solely on random sampling,                                 dd/mm/yyyy." Then, we encode these strings using
+the chosen tools play a crucial role in shaping the                               Sentence-BERT (Reimers and Gurevych, 2019) to
+quality of the synthesized dialogues. In real-world                               obtain the corresponding embeddings. We use pik
+scenarios, user requirements often necessitate the                                and rli to denote the k-th parameters and l-th return
+combined use of multiple tools to achieve a solu-                                 values of the tool vi , respectively. And we use pik
+tion. To synthesize more complex user needs, it                                   and rik to represent the embeddings of pik and rli ,
+is vital to ensure that the selected tools can work                               respectively. The similarity between vi ’s parameter
+together. To address this, we propose a Graph Sam-                                pik and vj ’s parameter pjl is defined as:
+pling strategy to identify relevant and compatible
+tool combinations.                                                                                                                              pik · pjl
+                                                                                                       cos(pik , pjl ) =                                                                (1)
+                                                                                                                                           ∥pik ∥∥pjl ∥
+3.1.1 Tool Graph Construction
+We first construct a graph, G = (V, E), where node                                Similarly, the similarity between vi ’s return value
+vi ∈ V represents the tool i, and the edge ei,j ∈ E                               rki and vj ’s parameter pjl is defined as cos(rik , pjl ).
+represents whether tool i and tool j are related. The                             If the similarity is greater than a predefined thresh-
+left side of Figure 1 shows an example of the tool                                old τ , we consider the two tools to be correlated.
+graph. We consider tools with similar parameters                                  We set τ to be 0.82 according to our preliminary
+or return values to be related to each other:                                     study. This means that when the similarity between
+   P-P Similarity: When two tools share similar                                   any pair of parameters from two tools exceeds τ , or
+parameters, there is a high probability that the tools                            when the similarity between a return value and an
+are related. For instance, based on "location" and                                input parameter of two tools exceeds τ , we assign
+"destination", two semantically similar parame-                                   an edge between the two tools:
+ters, we can identify tools like "get_weather" and                                        
+"book_flight", which are frequently used together
+                                                                                          
+                                                                                          
+                                                                                           1, ∃pik ⊆ vi , pjl ⊆ vj : cos(pik , pjl ) > τ
+                                                                                          
+in travel-related contexts.
+                                                                                                              or
+                                                                                  ei,j =
+   P-R Similarity: If the return value of one tool is                                     
+                                                                                          
+                                                                                                ∃rk ⊆ vi , pl ⊆ vj : cos(rik , pjl ) > τ
+                                                                                                    i        j
+
+similar to the input parameters of another, there is                                      
+                                                                                          0, otherwise
+also a high likelihood that the two tools are related.                                                                                 (2)
+For example, the "check_calendar" tool typically                                  where i, j = 1 · · · N and i ̸= j. We use ⊆ to
+returns the location of events, while the "navigate"                              represent a parameter or a return value is included
+tool requires a location as input. When a user re-                                in the tool.
+quests to "navigate to the location of this after-
+noon’s meeting," both tools would be called.                                      3.1.2 Graph-based Sampling
+   To derive similarity between parameters or re-                                 With the constructed tool graph, we are able to
+turn values, we first concatenate the name and de-                                sample a subset consisting of n tools that might be
+scription of a parameter or a return value using                                  correlated. Generally, we randomly select a node
+the template "{Name}: {Description}". For exam-                                   as the starting point on the graph, and then perform
+ple, the parameter “Date” of one specific tool is                                 a random walk along the edges of the graph. We
+Algorithm 1 Graph-based Sampling                          3.3    Multi-Agent Dialogue Synthesis
+Require: G = (V, E) with |V | = N , integer n ≤ N (de-    We set up three agents, user, assistant, and tool,
+    sired sample size)
+Ensure: Subset V̂ ⊆ V with |V̂ | = n                      with LLMs to collaboratively synthesize dialogues.
+ 1: // Randomly choose a node from V and add it to V̂     The right side of Figure 1 illustrates the synthesis
+ 2: V̂ ← {Uniform(V )}                                    process for one dialogue turn.
+ 3: while |V̂ | < n do                                        The user agent is responsible for initiating re-
+ 4:     vi ← last element of V̂                           quests based on the dialogue plan. It first checks
+ 5:     // Find all neighbors of vi
+ 6:     N (vi ) ← {vj ∈ V | ei,j = 1, ∀ei,j ∈ E}          whether the current request in the plan has been
+ 7:     // Randomly choose a neighbor of vi               completed, which determines whether to continue
+ 8:     vj ← Uniform(N (vi ))
+                                                          with the current task or move on to the next one.
+ 9:     if vj ∈/ V̂ then
+10:         // Add vj to V̂ if not already included
+                                                          This ensures that the dialogue stays aligned with
+11:         V̂ ← V̂ ∪ {vj }                               the plan’s flow and sequence.
+12:     end if                                                The assistant agent evaluates the user’s request
+13: end while
+14: return V̂
+                                                          to determine if a tool is required. In cases where no
+                                                          tool is needed, such as chitchat, the assistant agent
+                                                          responds directly. If a tool call is necessary, the
+stop when the path length reaches n, and the nodes        assistant verifies whether all required parameters
+included in the path constitute the sampled subset        are present based on the tool documentation. If
+of tools. Details are shown in Algorithm 1.               any parameters are missing, the assistant requests
+                                                          clarification from the user; otherwise, it generates
+3.2   Dialogue Plan Generation                            the tool call statement.
+                                                              The tool agent simulates the return values of the
+Coherent dialogues usually involve complex tool-
+                                                          requested tool based on the tool documentation and
+calling scenarios, such as cases where the current
+                                                          the assistant’s call statement.
+tool calling relies on the return value of a previ-
+                                                              The interaction among the three agents continues
+ous one or where parameters for the current tool
+                                                          for each dialogue turn until all the requests in plan
+calling are already present in the dialogue history.
+                                                          are addressed or the preset turn limit is reached.
+Moreover, realistic dialogues between humans and
+                                                          Afterward, all dialogue turns are collected and a
+AI assistants often don’t always require tool use;
+                                                          rule-based data filtering module is applied to re-
+they frequently involve non-tool-related exchanges,
+                                                          move low-quality data (Liu et al., 2024b,a). The
+such as chitchat, interspersed with tool-based tasks.
+                                                          filtering rules primarily check the format of tool
+To enhance an LLM’s performance in such real-
+                                                          call statements, as well as other issues such as in-
+istic scenarios, training examples that reflect this
+                                                          complete dialogues or missing tool call turns.
+balance are essential.
+   To address the need and enhance the coherence          3.4    Implementation Details
+of synthesized dialogues, we propose a Planned-
+Generation strategy, which indicates planning be-         In this work, for tool selection, we directly uti-
+fore generating. We have the LLM first formulates         lize the tools from ToolBench (Qin et al., 2023)
+a set of user requirements based on the tool subset       (including over 16,000 RESTful APIs) as our avail-
+to create a dialogue plan. These requirements can         able tools. To standardize tool descriptions, we
+involve tool call requests – tasks that necessitate the   follow the setting of OpenAI Function Calling1
+use of these tools – or non-tool interactions, such       and prompt an LLM (Llama-3.1-8B) to convert all
+as chitchat. The middle part of Figure 1 shows an         these tools into JSON format. For cases where in-
+example of a plan. At this stage, the LLM focuses         formation is incomplete, such as missing parameter
+solely on the logic, coherence, and natural flow of       descriptions, we rely on the LLM to infer and fill in
+the requirements, without delving into the phras-         the missing details during the conversion process.
+ing of interactions or other nuances. Compared            A demonstration tool is presented in Figure 2.
+to directly synthesized dialogues, those generated           We use GPT-4 (OpenAI et al., 2024) for all gen-
+based on a dialogue plan show markedly improved           erative tasks, including dialogue plan generation
+coherence. We provide a detailed assessment of            and agent simulation, unless otherwise specified.
+this coherence in the subsequent sections. Please            1
+                                                               https://platform.openai.com/docs/guides/function-
+refer to Table 14 for the plan synthetic prompt.          calling
+         Setting                 Statistics                                    Automatic Evaluation
+      Graph Plan      # tokens    # call    # call turn              Setting       Coherence        Diversity
+      ✓        ✓     8,054,298    21,069      17,112               Graph   Plan   SS    EnR        H       D-3
+      ✓        ✗     8,145,545    25,158      21,504               ✓       ✓     63.36  47.3     10.36    0.4865
+      ✗        ✓     7,956,087    18,117      15,931               ✓       ✗     62.03  32.1     10.14    0.4364
+      ✗        ✗     8,069,304    23,301      20,804               ✗       ✓     61.72  48.1      9.82    0.3393
+                                                                   ✗       ✗     58.65  35.4      9.75    0.3078
+Table 1: Basic information about the dialogue datasets                          GPT-4 Evaluation
+synthesized by T OOL F LOW and its ablation settings. #            Graph   Plan  NAT    COH HELP           ACC
+                                                                   ✓       ✓     3.72   3.91    4.71       4.92
+token, # call, and # call turn represent the number of             ✓       ✗     3.00   3.72    4.51       4.84
+tokens, tool calls, and turns containing tool calls in the         ✗       ✓     3.51   3.88    4.39       4.87
+dataset, respectively.                                             ✗       ✗     2.93   3.66    4.18       4.90
+
+                                                             Table 2: Results of automatic evaluation and GPT-4
+Multiple versions of GPT-4 are randomly selected             evaluation on the data synthesized by T OOL F LOW and
+for each dialogue, potentially enhancing diversity.          its ablation settings.
+
+4     Data Quality Assessment
+                                                             as the semantic similarity (SS) between them. A
+4.1       Basic Data Information                             higher EnR or SS between turns indicates that the
+In this section, we evaluate the quality of the syn-         dialogue is more coherent.
+thetic data. To assess the effectiveness of the Graph-          Regarding diversity, we calculate the text’s
+based Sampling (referred to as Graph) and the                Shannon entropy (H) based on the word fre-
+Planned-Generation strategy (referred to as Plan),           quency (Shannon, 1948). We also compute the
+we synthesized three additional sets of comparative          Distinct-N Score (Li et al., 2016) for the dataset,
+data under different conditions: removing Graph,             with N = 3 (D-3). Higher entropy or Distinct-
+removing Plan, and removing both Graph and Plan.             N Score indicates that the dataset contains more
+Each dataset contains 8,000 dialogues. Table 1               information and has greater diversity.
+presents the total number of tokens, the number of              In addition, we randomly sampled 200 dialogues
+tool calls, and the number of dialogue turns con-            in each dataset for the model-based evaluation.
+taining tool calls for these datasets.                       We used GPT-4 (OpenAI et al., 2024) to carefully
+   As shown in Table 1, the total number of tokens           evaluate each dialogue based on four dimensions:
+generated by the different strategies is similar, at         naturalness (NAT), coherence (COH), helpfulness
+approximately 8 million. Dialogues synthesized us-           (HELP), and accuracy (ACC). The prompt for GPT-
+ing the Planned-Generation strategy include more             4 evaluation is shown in Table 15.
+non-tool interactions, resulting in a lower propor-             The evaluation results are shown in Table 2.
+tion of tool call requests. In contrast, the Graph-          There are two key observations:
+based Sampling strategy increases the number of                 • H and D-3 Score demonstrate that Graph Sam-
+tool calls. This can be attributed to the connec-                 pling enhances the diversity of the data.
+tions among tools, where relevant information for
+                                                                • Both evaluations (SS, EnR, and COH) show
+subsequent tool calls is generally contained in the
+                                                                  that Planned-generation improves the coher-
+dialogue history, thereby reducing the need for ad-
+                                                                  ence of the dialogue.
+ditional turns to ask for missing information.
+                                                                For more detailed settings, analysis and explana-
+4.2       Quality Evaluation                                 tions, please refer to Appendix A.1.
+To further assess the quality of the synthetic dia-
+logues, we implemented both an automatic evalua-             4.3    Comparison with Natural Dialogue
+tion and a model-based evaluation.                                  Dataset
+   The automatic evaluation primarily assesses the           To better understand how our synthetic dialogues
+coherence and diversity of the dialogues. Follow-            compare with human-created ones, we conducted a
+ing Dziri et al. (2019), we assess the coherence of          comparative study with an established dataset. We
+the dialogue as a Natural Language Inference (NLI)           chose the MultiWOZ dataset (Budzianowski et al.,
+task. We treat two consecutive turns in the dialogue         2018) as a natural dialogue dataset for compari-
+as the premise and hypothesis, respectively, and cal-        son. MultiWOZ (Multi-Domain Wizard-of-Oz) is
+culate the ratio of entailment relation (EnR) as well        a well-known task-oriented dialogue dataset, and
+    Dataset         NAT    COH     HELP      ACC               of tools. The model can make modifications
+    T OOL F LOW     3.72   3.91     4.71     4.92              and re-call the tool based on the return values
+    MultiWOZ        3.98   4.03     4.41     4.95              (e.g., error messages). Finally, GPT-4 evalu-
+                                                               ates the accuracy of Process and Response.
+Table 3: Evaluation Scores Comparison between
+T OOL F LOW and MultiWOZ.                                   Additionally, to examine changes in general per-
+                                                         formance, we evaluated the model’s reasoning and
+                                                         conversational abilities using MMLU (Hendrycks
+we believe comparisons with this dataset would be        et al., 2021), BBH (Suzgun et al., 2022), and MT-
+convincing. We repeated the GPT-4 evaluation ex-         Bench (Zheng et al., 2024).
+periment by first randomly sampling 200 dialogues
+from MultiWOZ. Then, using the same scoring              5.1.2 Models
+prompt, we had GPT-4 evaluate these dialogues            In our main experiments, we use LLaMA-3.1-8B-
+across the four dimensions. The results are shown        Instruct (Dubey et al., 2024) as base model to ex-
+in Table 3.                                              amine the effectiveness of the synthetic dialogues
+   MultiWOZ scores slightly higher on naturalness,       generated with T OOL F LOW. For simplicity, we
+coherence, and accuracy compared to the ToolFlow         use T OOL F LOW to refer to the fine-tuned model
+dataset, though the differences are minimal (aver-       throughout the remainder of this paper. The mod-
+age score differences between 0.1-0.2). Regarding        els we compared include GPT-3.5, GPT-4, GPT-
+helpfulness scores, ToolFlow outperformed Multi-         4o (OpenAI et al., 2024), Claude (Bai et al., 2022),
+WOZ by 0.3 points. These results suggest that our        LLaMA-3.1 (Dubey et al., 2024), etc, as well as
+synthetic dialogues in T OOL F LOW achieve compa-        baselines from the paper of the evaluated datasets,
+rable quality to human-created dialogues in Mul-         such as Lynx-7B (Li et al., 2023) and ToolAlpaca-
+tiWOZ, with particularly strong performance in           7B (Tang et al., 2023), etc. For specific checkpoint
+task-oriented aspects such as helpfulness.               information, please refer to the experimental result
+                                                         tables.
+5     Experiments
+                                                         5.2     Results
+5.1     Settings                                         5.2.1    T OOL F LOW achieves tool-calling
+5.1.1    Datasets                                                capability comparable to GPT-4o.
+We conducted experiments on the following three          We evaluated T OOL F LOW’s tool-calling ability on
+tool-calling datasets to validate the tool call capa-    the BFCL. This dataset contains questions from
+bility of the model trained with T OOL F LOW.            four categories. In the Simple category, each ques-
+    • BFCL-v2 (Patil et al., 2023) primarily con-        tion contains one tool, which the LLM must cor-
+      sists of Python-style tool call data, divided      rectly call based on requirements. The Multiple
+      into four categories Simple, Multiple, Parallel,   question includes 2-4 tools, requiring the model to
+      and Parallel Multiple. Version 2 adds more         choose and call the most suitable one. In the Par-
+      data from dynamic, real world scenarios. We        allel category, several tools should be called in one
+      selected the categories that can be evaluated      turn. Multiple Parallel adds distracting candidate
+      with the Abstract Syntax Tree (AST), which         tools to the Parallel setup.
+      are statistically stable and easy to evaluate.        The results are shown in Tabel 4. Overall,
+      The accuracy is reported.                          T OOL F LOW achieves performance comparable to
+                                                         GPT-4o. On the Non-Live subset, T OOL F LOW out-
+    • API-Bank (Li et al., 2023) is a dialogue-style     performed GPT-4 and GPT-4o, but was slightly
+      tool call dataset, including two settings: Call    weaker than Claude-3.5-Sonnet. On the Live sub-
+      and Retrieve + Call. The model is required         set, T OOL F LOW still lags behind these leading
+      to call predefined local Python tools based on     closed-source LLMs. This is because the Live sub-
+      user requirements in the dialogue. Accuracy        set added more user-contributed test cases from
+      is measured by evaluating whether the tool         the real world, thus making it more challenging
+      return values match the ground truth.              for the model. We attribute this gap primarily to
+    • ToolAlpaca (Tang et al., 2023) establishes a       differences in model size, given that T OOL F LOW
+      multi-agent simulator. It utilizes GPT-4 (Ope-     only has 8B parameters. The ablation experiment
+      nAI et al., 2024) to simulate the return values    shows that the model trained on data synthesized
+                                Non-Live                                  Live                        Overall
+                                               Parallel                          Parallel
+     Baselines      Simple Multiple Parallel            Simple Multiple Parallel          Non-Live Live Overall
+                                               Multiple                          Multiple
+Claude-3.5-Sonnet   88.55    95.00   91.50      92.50 86.82 80.06        81.25    45.83    91.22 80.75 85.98
+GPT-4-turbo-0409    87.45    96.50   91.00      89.00 87.98 84.14 100.00 79.17             90.28 85.02 87.65
+GPT-4o-0513         80.55    91.00   90.00      83.00 81.78 77.24        87.50    75.00    85.02 78.20 81.61
+LLaMA-3.1 8B        90.36    89.50   73.50      73.50 74.03 73.31        56.25    54.17    83.40 72.88 78.14
+     Graph Plan
+        ✓     ✓     92.18    92.50   90.00      85.00   73.64     75.22      75.00   70.83    90.30    74.83     82.57
+        ✓     ✗     90.73    93.00   89.50      84.50   71.71     74.35      75.00   66.67    89.60    73.71     81.66
+Ours
+        ✗     ✓     91.45    93.00   88.00      84.00   70.93     74.73      68.75   66.67    89.50    73.78     81.64
+        ✗     ✗     92.36    91.50   86.50      82.50   72.48     73.58      75.00   62.50    89.00    73.18     81.09
+
+Table 4: Results on BFCL-v2 leaderboard (updated on 08/16/2024). "Non-Live" and "Live" indicate the results
+on v1 and v2 subsets respectively. Table values are shown as a percentage. The best results in each category are
+marked in bold. The best results from our model are underlined.
+
+
+by strategies including both Graph-based Sampling               Baselines                     L1       L2       Avg.
+and Generated Plan performs the best. This is espe-             GPT-4-turbo-0409             72.43    39.26     55.85
+cially evident in Parallel Multiple type questions.             GPT-4o-0513                  76.19    42.96     59.58
+   While different models or training strategies ex-            GPT-3.5-turbo-0125           70.43    52.59     61.51
+hibit some variance in certain categories, the dif-             Lynx-7B†                     49.87    30.37     40.12
+ferences in average performance are not significant.            Llama-3.1-8B-Instruct        71.18    37.04     54.11
+Therefore, we conducted further comparative ex-                        Graph Plan
+periments on additional tool call datasets.                              ✓      ✓            77.52    46.68     62.10
+                                                                Ours     ✓       ✗           76.26    42.23     59.25
+5.2.2   T OOL F LOW achieves SOTA on dialogue                             ✗     ✓            79.30    38.53     58.92
+        data.                                                             ✗      ✗           76.76    39.27     58.02
+BFCL tests the model’s tool calling capability in          Table 5: Results on API-Bank Dataset. L1 and L2 refer
+the form of Q&A. However, we believe that a                to the setting of Call and Retrieve + Call, respectively.
+conversational format is closer to real-world ap-          Table values are shown as a percentage. † indicates
+plication scenarios. On the other hand, our syn-           results derived from the original paper.
+thesized training data is also in the form of dia-
+logue. Therefore, in the BFCL test, the advantage          ments show that Graph-based Sampling strategy
+of T OOL F LOW cannot be fully demonstrated.               can improve the model’s accuracy in tool call under
+   API-Bank is a dialogue dataset. During evalua-          this setting. This is because tools obtained through
+tion, the model needs to make tool call requests af-       Graph sampling often have sequential correlations.
+ter receiving user demands and provides a response         As a result, the training data includes more exam-
+based on the tool’s return value. This process may         ples of sequentially calling tools, aligning better
+occur multiple times within a single dialogue. It          with the requirements of the retrieve + call setting.
+includes two test settings: Call and Retrieve + Call.
+In the Call setting, the assistant selects tools from      5.2.3     T OOL F LOW can correct mistakes based
+a candidate tool set to fulfill user requests. In the                on error messages.
+Retrieve + Call setting, the assistant only has ac-        Correcting errors is a key capability of LLM tool
+cess to a search tool. The assistant needs to search       calls (Wang et al., 2024). We conducted the tests in
+for the relevant tools first, and then call them.          the Simulated setting of ToolAlpaca dataset. This
+   From the results in Table 5, T OOL F LOW                dataset established a simulation environment that
+achieves state-of-the-art average accuracy. Under          utilizes GPT-4 to mimic the return values of tools,
+the Call setting, T OOL F LOW outperforms all base-        including the error messages when calls fail. The
+lines. In the retrieve + call setting, T OOL F LOW         model is allowed to self-correct based on these er-
+is inferior to GPT-3.5-turbo but superior to other         ror messages and then retry the call. We assess the
+baselines, including GPT-4. The ablation experi-           tool call and correction capabilities of T OOL F LOW
+  Baselines         Proc. Resp. Overall                      Setting        MTBench
+                                                                                       MMLU BBH
+  GPT-3.5†           77    85     75                     Graph Plan Turn 1 Turn 2 Avg.
+  ToolAlpaca-13B †   63    69     60
+                                                           -     -   7.84 6.85 7.34 69.3% 63.2%
+  ToolAlpaca-7B†     70    73     70                       ✓    ✓ 8.08 7.16 7.62 69.8% 63.3%
+  LLaMA-3.1 8B       74    80     74                       ✓    ✗ 7.39 6.43 6.91 69.3% 63.5%
+         Graph Plan                                        ✗    ✓ 7.59 7.04 7.31 69.1% 63.2%
+           ✓      ✓  85    88     84                       ✗    ✗ 7.16 6.85 7.01 68.9% 63.5%
+  Ours     ✓      ✗  80    85     80
+            ✗     ✓  81    83     79                     Table 7: Results of general abilities test on MTBench,
+            ✗     ✗  78    83     77                     MMLU, and BBH. The results in the first row are from
+                                                         the model before tuning. The best results are marked in
+Table 6: Results on ToolAlpaca Dataset. Proc. and        bold. Red indicates a decrease in performance.
+Resp. stand for Procedure and Response, respectively.
+Table values are shown as a percentage. † indicates      ever, on the MTBench dataset, models trained
+results derived from the original paper.                 on data without Graph-based Sampling or Plan-
+                                                         Generation exhibited a decline in performance. No-
+on this dataset.
+                                                         tably, in the evaluation of Turn 2, models trained
+   The dataset evaluates the accuracy of the tool
+                                                         on synthetic data using the Plan-Generation strat-
+call Procedure and the model’s final Response. The
+                                                         egy exhibited a slight performance improvement.
+procedure is considered accurate when the model’s
+                                                         This improvement is due to Plan-Generation en-
+call matches the ground truth. The response is con-
+                                                         hancing the naturalness and coherence of synthetic
+sidered accurate when the model’s response can
+                                                         dialogues, thereby boosting the model’s conversa-
+satisfy the user’s instruction. If they are both accu-
+                                                         tional abilities.
+rate, the model’s Overall performance is considered
+accurate. This evaluation was conducted by GPT-4.        6    Correlation Analysis
+We presented the results in Table 6.
+   T OOL F LOW’s Procedure accuracy reached 85%,         To further investigate the impact of the diversity
+surpassing GPT-3.5’s 77%. In Procedure evalua-           and coherence of the dialogue data on model perfor-
+tion, correcting errors is considered as redundant       mance, we conducted additional correlation anal-
+actions and therefore judged as incorrect. Hence,        ysis. In the previous experiments, we synthesized
+this accuracy implies that in most cases, the first      a total of 8, 000 × 4 = 32, 000 dialogues by using
+tool call of T OOL F LOW is accurate. On the other       T OOL F LOW and its ablation settings. We randomly
+hand, T OOL F LOW’s Response accuracy of 88% is          sampled from these data 10 times, each time select-
+higher than the Procedure accuracy of 85%, indi-         ing 4,000 dialogues to form 10 new training sets.
+cating that T OOL F LOW corrected errors in some         We calculated the diversity metrics D-3 and H, and
+test cases. This suggests that T OOL F LOW has the       the coherence metrics SS and EnR for each dataset.
+ability to self-correct based on error messages, even    Then, we used this data to fine-tune the Llama3.1-
+though error correction samples are not included in      8B-Instruct. We tested these ten fine-tuned models
+the training data.                                       on the BFCL and MTBench. Finally, we calcu-
+                                                         lated the Pearson correlation coefficient between
+5.2.4   T OOL F LOW’s General Ability Is NOT             the evaluation metrics of the training data and the
+        Compromised by Fine-tuning.                      model performance and reported it in Table 8.
+The fine-tuned model risks catastrophic forgetting,         The average results on the BFCL show that both
+where the capability for tool call is enhanced, but      diversity and coherence of the training data con-
+other abilities decline. As an AI assistant, LLM’s       tribute a lot to enhancing the model’s tool-calling
+reasoning and conversational abilities are equally       capabilities. MTBench results show a strong posi-
+important. Therefore, we tested the tuned model          tive correlation between data coherence and the
+on the MMLU, BBH, and MTBench datasets to ex-            model’s conversational performance, consistent
+amine whether catastrophic forgetting issues have        with our assumption. Notably, while we use en-
+occurred. The results are shown in Table 7.              tropy and Distinct-N scores to assess diversity, the
+  The test results on MMLU and BBH show that             inconsistent correlation between these metrics and
+there is no significant difference in performance        model performance suggests they may reflect dif-
+between the models before and after training. How-       ferent dimensions of diversity. On the other hand,
+    Metrics            D-3     H     SS    EnR             These results suggest that there is no severe data
+                        BFCL                               leakage between T OOL F LOW as a training set and
+    Simple            0.174 -0.272 0.347 0.118             the test sets.
+    Parallel          0.250 0.315 -0.168 0.072
+    Multiple          0.336 -0.042 0.644 0.612                 Training      ToolFlow               xLam
+    Parallel Multiple -0.274 0.479 -0.310 -0.102           Test       N-gram Similarity N-gram Similarity
+    Avg.              0.250 0.273 0.255 0.378              BFCL       0.239% 2.922% 0.656% 5.247%
+                       MTBench                             APIBank 0.000% 1.887% 0.000% 3.774%
+    Turn 1            -0.087 0.221 0.262 0.298             ToolAlpaca 0.000% 0.000% 0.000% 0.000%
+    Turn 2            -0.185 0.045 0.708 0.415
+                                                               Table 9: Overlap between Training and Test Sets
+    Avg.              -0.179 0.146 0.650 0.454
+
+Table 8: The Pearson correlation between evaluation
+metrics of data and model’s performance. P-values >        8    Conclusion
+0.2 and < 0.2 are marked in green and red, respectively.
+                                                           In this work, we propose Graph-based Sampling
+coherence does not appear to positively impact the         and Planned Generation strategies to enhance the
+parallel test sets in the BFCL, likely due to the na-      diversity and coherence of synthetic data. Based on
+ture of these tests involving multiple calls within a      these two strategies, we introduce a pipeline called
+single turn. Nevertheless, while our T OOL F LOW           T OOL F LOW for synthesizing tool calling data and
+has demonstrated the benefits of increasing diver-         generate 8,000 training samples. Using this dataset,
+sity and coherence in Section 4.2, the correlation         we conduct SFT on Llama3.1-8B-Instruct, result-
+results in this section further validate their positive    ing in improved tool calling capability of the model.
+effects on overall performance.                            Subsequently, we conduct correlation analysis to
+                                                           demonstrate the influence of data diversity and co-
+7        Dataset Overlap Analysis                          herence on model performance. This provides a
+                                                           reference for the composition of training data for
+To ensure the reliability of the evaluation, we con-
+                                                           the tool-enhanced agent.
+ducted an overlap analysis between training and
+test datasets. This examination helps verify the in-       Limitations
+dependence of these test data and prevents potential
+data leakage issues. We employed both N-gram-              We summarize the limitations in two points.
+based and similarity-based methods to demonstrate              As described in Section 3.4, the seed data is a pre-
+that there is no significant data leakage in the           collected tool set including 16,000 APIs. Although
+T OOL F LOW dataset. We also included the well-            our T OOL F LOW can synthesize more diverse data,
+known xLam agent training set (Zhang et al., 2024)         it is undeniable that the size and diversity of the tool
+as a control group for comparison.                         set also affect the diversity of the data. However,
+   N-gram-based method Following the approach              how to enrich the seed data has not yet been studied
+used in LLaMA-2 (Touvron et al., 2023), we con-            in this work.
+sidered a token contaminated if it appeared in any             On the other hand, T OOL F LOW utilizes GPT-
+token n-gram longer than 10 tokens in both the             4 for data synthesis, and then uses this data to
+evaluation sample and the training set. A tool was         train a 8B-model. Therefore, it still falls under the
+classified as leaked if more than 10% of the tokens        paradigm of using strong models to train weak mod-
+in its JSON string were contaminated.                      els. Whether the model can be improved by train-
+   Similarity-based method We defined a tool as            ing on its own synthesized data is still unknown.
+leaked if the cosine similarity between the given          We believe that this weak-to-strong setting is more
+tool and any tool in the evaluation dataset exceeded       challenging but also more meaningful.
+0.9. We used the all-MiniLM-L12-v2 encoder
+from HuggingFace2 to obtain representations for            Ethic Statement
+all tools.                                                 In this research, GPT-4 was employed as an eval-
+   We present the proportions of data leakage              uator and generator in a manner consistent with
+across different evaluation metrics in Table 9.            ethical guidelines. Transparency about its usage,
+     2
+         https://huggingface.co/                           accountability for its outputs, and mitigation of
+potential biases were prioritized. Data privacy            Nouha Dziri, Ehsan Kamalloo, Kory Mathewson, and
+and security were strictly maintained, and the AI’s          Osmar Zaiane. 2019. Evaluating coherence in dia-
+                                                             logue systems using entailment. In Proceedings of
+limitations were acknowledged, ensuring it sup-
+                                                             the 2019 Conference of the North American Chap-
+plemented rather than replaced human judgment.               ter of the Association for Computational Linguistics:
+This approach aimed to enhance the research qual-            Human Language Technologies, Volume 1 (Long and
+ity while upholding academic integrity and ethical           Short Papers), pages 3806–3812, Minneapolis, Min-
+standards.                                                   nesota. Association for Computational Linguistics.
+
+                                                           Dan Hendrycks, Collin Burns, Steven Basart, Andy Zou,
+Acknowledgements                                             Mantas Mazeika, Dawn Song, and Jacob Steinhardt.
+                                                             2021. Measuring massive multitask language under-
+This work was partially supported by Hong Kong               standing. Preprint, arXiv:2009.03300.
+RGC GRF No. 14206324, CUHK direct grant No.
+                                                           Cheng-Yu Hsieh, Si-An Chen, Chun-Liang Li, Yasuhisa
+4055209, and CUHK Knowledge Transfer Project                 Fujii, Alexander Ratner, Chen-Yu Lee, Ranjay Kr-
+Fund No. KPF23GWP20.                                         ishna, and Tomas Pfister. 2023. Tool documenta-
+                                                             tion enables zero-shot tool-usage with large language
+                                                             models. Preprint, arXiv:2308.00675.
+References
+                                                           Jiwei Li, Michel Galley, Chris Brockett, Jianfeng Gao,
+Ibrahim Abdelaziz, Kinjal Basu, Mayank Agarwal,               and Bill Dolan. 2016. A diversity-promoting ob-
+   Sadhana Kumaravel, Matthew Stallone, Rameswar              jective function for neural conversation models. In
+   Panda, Yara Rizk, GP Bhargav, Maxwell Crouse,              Proceedings of the 2016 Conference of the North
+   Chulaka Gunasekara, Shajith Ikbal, Sachin Joshi,          American Chapter of the Association for Computa-
+   Hima Karanam, Vineet Kumar, Asim Munawar,                  tional Linguistics: Human Language Technologies,
+   Sumit Neelam, Dinesh Raghu, Udit Sharma,                   pages 110–119, San Diego, California. Association
+   Adriana Meza Soria, Dheeraj Sreedhar, Praveen              for Computational Linguistics.
+   Venkateswaran, Merve Unuvar, David Cox, Salim
+   Roukos, Luis Lastras, and Pavan Kapanipathi. 2024.      Minghao Li, Yingxiu Zhao, Bowen Yu, Feifan Song,
+   Granite-function calling model: Introducing function      Hangyu Li, Haiyang Yu, Zhoujun Li, Fei Huang,
+   calling abilities via multi-task learning of granular     and Yongbin Li. 2023. API-bank: A comprehensive
+   tasks. Preprint, arXiv:2407.00121.                        benchmark for tool-augmented LLMs. In Proceed-
+                                                             ings of the 2023 Conference on Empirical Methods
+Yuntao Bai, Saurav Kadavath, Sandipan Kundu,                 in Natural Language Processing, pages 3102–3116,
+  Amanda Askell, Jackson Kernion, Andy Jones, and            Singapore. Association for Computational Linguis-
+  Anna Chen. 2022. Constitutional ai: Harmlessness           tics.
+  from ai feedback. Preprint, arXiv:2212.08073.
+                                                           Weiwen Liu, Xu Huang, Xingshan Zeng, Xinlong Hao,
+                                                             Shuai Yu, Dexun Li, Shuai Wang, Weinan Gan,
+Kinjal Basu, Ibrahim Abdelaziz, Subhajit Chaudhury,          Zhengying Liu, Yuanqing Yu, Zezhong Wang, et al.
+  Soham Dan, Maxwell Crouse, Asim Munawar, Ver-              2024a. Toolace: Winning the points of llm function
+  non Austel, Sadhana Kumaravel, Vinod Muthusamy,            calling. Preprint, arXiv:2409.00920.
+  Pavan Kapanipathi, and Luis Lastras. 2024. API-
+  BLEND: A comprehensive corpora for training and          Zuxin Liu, Thai Hoang, Jianguo Zhang, Ming Zhu,
+  benchmarking API LLMs. In Proceedings of the               Tian Lan, Shirley Kokane, Juntao Tan, Weiran Yao,
+  62nd Annual Meeting of the Association for Compu-          Zhiwei Liu, Yihao Feng, Rithesh Murthy, Liangwei
+  tational Linguistics (Volume 1: Long Papers), pages        Yang, Silvio Savarese, Juan Carlos Niebles, Huan
+  12859–12870, Bangkok, Thailand. Association for            Wang, Shelby Heinecke, and Caiming Xiong. 2024b.
+  Computational Linguistics.                                 Apigen: Automated pipeline for generating verifi-
+                                                             able and diverse function-calling datasets. Preprint,
+Paweł Budzianowski, Tsung-Hsien Wen, Bo-Hsiang               arXiv:2406.18518.
+  Tseng, Iñigo Casanueva, Stefan Ultes, Osman Ra-
+  madan, and Milica Gašić. 2018. MultiWOZ - a large-      Grégoire Mialon, Roberto Dessì, Maria Lomeli, Christo-
+  scale multi-domain Wizard-of-Oz dataset for task-          foros Nalmpantis, Ram Pasunuru, Roberta Raileanu,
+  oriented dialogue modelling. In Proceedings of the         Baptiste Rozière, Timo Schick, Jane Dwivedi-Yu,
+  2018 Conference on Empirical Methods in Natural            Asli Celikyilmaz, Edouard Grave, Yann LeCun, and
+  Language Processing, pages 5016–5026, Brussels,            Thomas Scialom. 2023. Augmented language mod-
+  Belgium. Association for Computational Linguistics.        els: a survey. Preprint, arXiv:2302.07842.
+
+Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey,           OpenAI, Josh Achiam, Steven Adler, Sandhini Agarwal,
+  Abhishek Kadian, Ahmad Al-Dahle, Aiesha Letman,            Lama Ahmad, Ilge Akkaya, Florencia Leoni Aleman,
+  Akhil Mathur, and Alan Schelten. 2024. The llama 3         Diogo Almeida, et al. 2024. Gpt-4 technical report.
+  herd of models. Preprint, arXiv:2407.21783.                Preprint, arXiv:2303.08774.
+Shishir G. Patil, Tianjun Zhang, Xin Wang, and              models to follow complex instructions. Preprint,
+  Joseph E. Gonzalez. 2023. Gorilla: Large lan-             arXiv:2304.12244.
+  guage model connected with massive apis. Preprint,
+  arXiv:2305.15334.                                       Rui Yang, Lin Song, Yanwei Li, Sijie Zhao, Yixiao Ge,
+                                                            Xiu Li, and Ying Shan. 2023. Gpt4tools: Teaching
+Yujia Qin, Shihao Liang, Yining Ye, Kunlun Zhu, Lan         large language model to use tools via self-instruction.
+  Yan, Yaxi Lu, Yankai Lin, Xin Cong, Xiangru Tang,         Preprint, arXiv:2305.18752.
+  Bill Qian, Sihan Zhao, Lauren Hong, Runchu Tian,
+  Ruobing Xie, Jie Zhou, Mark Gerstein, Dahai Li,         Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak
+  Zhiyuan Liu, and Maosong Sun. 2023. Toolllm: Fa-          Shafran, Karthik Narasimhan, and Yuan Cao. 2023.
+  cilitating large language models to master 16000+         React: Synergizing reasoning and acting in language
+  real-world apis. Preprint, arXiv:2307.16789.              models. Preprint, arXiv:2210.03629.
+
+Nils Reimers and Iryna Gurevych. 2019. Sentence-bert:     Longhui Yu, Weisen Jiang, Han Shi, Jincheng Yu,
+  Sentence embeddings using siamese bert-networks.          Zhengying Liu, Yu Zhang, James T. Kwok, Zhen-
+  Preprint, arXiv:1908.10084.                               guo Li, Adrian Weller, and Weiyang Liu. 2024.
+                                                            Metamath: Bootstrap your own mathematical
+Jingqing Ruan, Yihong Chen, Bin Zhang, Zhiwei Xu,           questions for large language models. Preprint,
+   Tianpeng Bao, Guoqing Du, Shiwei Shi, Hangyu             arXiv:2309.12284.
+   Mao, Ziyue Li, Xingyu Zeng, and Rui Zhao.
+   2023. Tptu: Large language model-based ai              Jianguo Zhang, Tian Lan, Ming Zhu, Zuxin Liu, Thai
+   agents for task planning and tool usage. Preprint,        Hoang, Shirley Kokane, Weiran Yao, Juntao Tan,
+   arXiv:2308.03427.                                         Akshara Prabhakar, Haolin Chen, Zhiwei Liu, Yi-
+                                                             hao Feng, Tulika Awalgaonkar, Rithesh Murthy, Eric
+Timo Schick, Jane Dwivedi-Yu, Roberto Dessì, Roberta         Hu, Zeyuan Chen, Ran Xu, Juan Carlos Niebles,
+  Raileanu, Maria Lomeli, Luke Zettlemoyer, Nicola           Shelby Heinecke, Huan Wang, Silvio Savarese, and
+  Cancedda, and Thomas Scialom. 2023. Toolformer:            Caiming Xiong. 2024. xlam: A family of large ac-
+  Language models can teach themselves to use tools.         tion models to empower ai agent systems. Preprint,
+  Preprint, arXiv:2302.04761.                                arXiv:2409.03215.
+
+C. E. Shannon. 1948. A mathematical theory of com-        Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan
+   munication. The Bell System Technical Journal,           Zhuang, Zhanghao Wu, Yonghao Zhuang, Zi Lin,
+   27(3):379–423.                                           Zhuohan Li, Dacheng Li, Eric P. Xing, Hao Zhang,
+                                                            Joseph E. Gonzalez, and Ion Stoica. 2024. Judging
+Mirac Suzgun, Nathan Scales, Nathanael Schärli, Se-         llm-as-a-judge with mt-bench and chatbot arena. In
+  bastian Gehrmann, Yi Tay, Hyung Won Chung,                Proceedings of the 37th International Conference on
+  Aakanksha Chowdhery, Quoc V Le, Ed H Chi, Denny           Neural Information Processing Systems, NIPS ’23,
+  Zhou, , and Jason Wei. 2022. Challenging big-bench        Red Hook, NY, USA. Curran Associates Inc.
+  tasks and whether chain-of-thought can solve them.
+  arXiv preprint arXiv:2210.09261.
+
+Qiaoyu Tang, Ziliang Deng, Hongyu Lin, Xianpei Han,
+  Qiao Liang, Boxi Cao, and Le Sun. 2023. Toolalpaca:
+  Generalized tool learning for language models with
+  3000 simulated cases. Preprint, arXiv:2306.05301.
+
+Hugo Touvron, Louis Martin, Kevin Stone, Peter Albert,
+  Amjad Almahairi, Yasmine Babaei, Nikolay Bash-
+  lykov, and Soumya Batra. 2023. Llama 2: Open
+  foundation and fine-tuned chat models. Preprint,
+  arXiv:2307.09288.
+
+Boshi Wang, Hao Fang, Jason Eisner, Benjamin Van
+  Durme, and Yu Su. 2024. Llms in the imaginar-
+  ium: Tool learning through simulated trial and error.
+  Preprint, arXiv:2403.04746.
+
+Yizhong Wang, Yeganeh Kordi, Swaroop Mishra, Alisa
+  Liu, Noah A. Smith, Daniel Khashabi, and Hannaneh
+  Hajishirzi. 2023. Self-instruct: Aligning language
+  models with self-generated instructions. Preprint,
+  arXiv:2212.10560.
+
+Can Xu, Qingfeng Sun, Kai Zheng, Xiubo Geng,
+  Pu Zhao, Jiazhan Feng, Chongyang Tao, and Daxin
+  Jiang. 2023. Wizardlm: Empowering large language
+A     Appendix                                          scores in Helpfulness are mainly due to the assis-
+                                                        tant frequently asking follow-up questions about
+A.1    Details of Data Quality Assessment               parameters, which consumes dialogue turns. These
+Following Dziri et al. (2019), we converted the         strategies help reduce such behavior. The accuracy
+dialogue data into a Natural Language Inference         of synthesized data is high across all four settings,
+(NLI) format. In this format, the request and re-       likely due to pre-filtering with quality control tools.
+sponse from the previous dialogue round serve
+as the premise, and the current round’s request         A.2   Reliability Analysis of GPT-4 as an
+serves as the hypothesis. We then use a trained               Evaluator
+BERT (Reimers and Gurevych, 2019) to predict            To validate the reliability of GPT-4’s evalua-
+the relationship between the two, and we calcu-         tions, we conducted additional human evaluations.
+late the ratio of entailment predictions (EnR). A       Specifically, we sampled 50 examples from the data
+higher proportion indicates greater coherence be-       previously evaluated by GPT-4 for human assess-
+tween consecutive dialogue rounds. Additionally,        ment. We recruited four Computer Science PhD
+we measure the semantic similarity (SS) between         students to rate these 50 samples using the same cri-
+the premise and hypothesis. We extract sentence         teria as GPT-4: naturalness, coherence, helpfulness,
+representations using BERT and compute their co-        and accuracy. We collected the human evaluation
+sine similarity. A higher similarity score indicates    results and calculated both the Cohen’s Kappa inter-
+a more coherent dialogue.                               rater agreement scores among evaluators and the
+   Regarding diversity, we calculate the text’s Shan-   Pearson correlation coefficients between human
+non entropy (H) based on the word frequency. We         and GPT-4 evaluations.
+also compute the Distinct-N Score (Li et al., 2016)
+                                                         Metric              NAT COH HELP ACC
+for the dataset, with N = 3 (D-3). Higher entropy
+                                                         Cohen’s Kappa       0.63 0.71 0.92 0.95
+or Distinct-N Score indicates that the dataset con-
+                                                         Pearson Correlation 0.61 0.76 0.84 0.86
+tains more information and has greater diversity.
+In addition, we sampled 200 dialogues in each set.      Table 10: Correlation between Human and GPT-4 Rat-
+We used GPT-4 to carefully evaluate each dialogue       ings
+based on four dimensions: naturalness (NAT), co-
+herence (COH), helpfulness (HELP), and accuracy            The results in Table 10 demonstrate high inter-
+(ACC). The prompt for GPT-4 evaluation is shown         rater agreement and strong correlations with GPT-
+in Table 15.                                            4’s evaluations, particularly for helpfulness and
+   Automatic evaluation indicates that the Planned-     accuracy metrics. While the agreement and correla-
+Generation strategy enhances conversation coher-        tions for naturalness and coherence were relatively
+ence. Both coherence metrics, SS and EnR, reflect       lower compared to the other two metrics, they still
+this improvement. Intuitively, the plan is carefully    maintained a minimum correlation of 0.61, indicat-
+designed by the model in advance, leading to more       ing a strong positive correlation between human
+coherent dialogue. On the other hand, the Graph         and GPT-4 evaluations. We believe these results
+Sampling strategy can increase data diversity. This     substantiate the reliability of GPT-4’s evaluations.
+is because the strategy samples tools with strong
+associations, and the combination of these tools        A.3   GPT-4 v.s. Open Source LLM for Data
+enhances data diversity.                                      Synthesis
+   GPT-4’s evaluation indicates that the Planned-       To evaluate the reliance of synthesis on closed-
+Generation strategy enhances the naturalness of         source, high-performance LLMs (e.g., GPT-4), we
+dialogue. This metric assesses whether a dialogue       conducted comparative experiments using open-
+could realistically occur in the real world. In data    source alternatives. Following the same pipeline
+synthesized without a plan, most user requests          but replacing GPT-4 with LLaMA-3.1-8B-instruct,
+are tool calls with little chitchat, which is uncom-    we conducted preliminary synthesis experiments.
+mon in real-world scenarios, resulting in lower nat-    While still in the initial validation phase, we have
+uralness. GPT-4’s coherence evaluation closely          synthesized 4,235 dialogue instances. We repli-
+aligns with automatic assessments. In terms of          cated experiments using this data to fine-tune
+helpfulness, both Graph Sampling and Planned-           LLaMA-3.1-8B-instruct, with BFCL test results
+Generation strategies show improvement. The low         shown in Table 11. Here, "N/A" represents the
+         Data Source                 Simple    Multiple     Parallel   Parallel multiple    Avg.
+         N/A                         90.36     89.50        73.50      73.50                83.40
+         LLaMA-3.1-8B-instruct       89.88     90.10        85.55      80.15                86.42
+         GPT-4                       91.23     91.85        87.10      84.45                88.66
+
+       Table 11: Performance comparison of models trained on data synthesized by GPT-4 and LLaMA.
+
+              Models                Simple     Multiple     Parallel   Parallel Multiple      Avg.
+      Mistral-7B-Instruct-v0.1      61.27%     54.00%       50.50%         47.50%            53.32%
+               + T OOL F LOW        86.91%     81.00%       89.00%         80.50%            84.35%
+      Qwen2-7B                      76.73%     63.50%       82.00%         55.50%            69.43%
+               + T OOL F LOW        90.18%     81.50%       89.00%         78.50%            84.80%
+
+Table 12: The results of Mistral 7B and Qwen2 7B on BFCL. ’+T OOL F LOW’ represents the results of the model
+after training with our data.
+
+
+         Models            L1    L2 Avg.
+ Mistral-7B-Instruct-v0.1 59.14 32.48 45.81
+           + T OOL F LOW 68.42 45.19 56.81
+ Qwen2-7B                 58.63 25.19 41.91
+           + T OOL F LOW 64.97 36.93 50.95
+
+Table 13: The results of Mistral 7B and Qwen2 7B on
+the API-Bank dataset. ’+T OOL F LOW’ represents the
+results of the model after training with our data.
+
+
+baseline performance of LLaMA-3.1-8B-instruct
+(consistent with results reported in the main text).
+Notably, we leveraged existing results from Section
+6’s Correlation analysis, where we had downsam-
+pled to ten subsets of 4,000 dialogues each, com-
+parable to our LLaMA-3.1-8B-instruct synthesized
+dataset size. The table reports the average results
+across these ten subsets. While data synthesized
+by LLaMA-3.1-8B-instruct indeed shows lower
+performance compared to GPT-4-synthesized data,
+the gap is not substantial. Moreover, compared
+to LLaMA-3.1-8B-instruct’s initial performance,
+training on its self-synthesized data demonstrates
+improvements in tool-calling capabilities.
+
+A.4   Train with other base model with
+      T OOL F LOW
+Table 12 and 13 display the results of two other
+base models fine-tuned with data generated with
+T OOL F LOW. Results demonstrate that T OOL F LOW
+enhances tool-calling performance across multiple
+LLMs, validating the generalizability of our syn-
+thetic data approach.
+
+A.5   Prompts and Demonstrations
+See Table 14 to 18 for details.
+                                                  Prompt for Plan Generation
+You are a conversation planning assistant. Given an available tools list and the target turn, you need to devise a dialogue flow
+between the user and the assistant centered around the use of these tools.
+
+Here are definitions of the tools:
+[tool_defs]
+
+The number of target turns: [tgt_turn_num]
+
+The planned conversation flow should adhere to the following requirements:
+
+1. Only output the user's general requests for each interaction, without specifying the names of tools to be called, allowing
+users the freedom to expand upon their requests.
+2. Each request must be categorized as one of the following types: a tool call request or chitchat.
+3. Not every user request can be a tool call request; Chitchat can be appropriately included as a transition between
+conversations. But be careful not to include too much chitchat.
+4. There must be a connection between consecutive requests, ensuring a smooth progression of the conversation. For instance,
+initiating with a request to book a meeting room, followed by request to send meeting invitation emails.
+5. Please try to design more complex requests, which either calls multiple tools or requires multiple calls to resolve.
+6. The outputted conversation flow must align with the anticipated number of turns for the interaction.
+
+Here is an example:
+The number of target turns: 5
+The planned conversation flow:
+1. Tool Call Request: The user expresses the need to reserve a meeting room.
+2. Tool Call Request: The user requests to modify the reserved meeting room.
+3. Chitchat: The user engages in casual conversation with the assistant about the topic of having too many meetings.
+4. Tool Call Request: The user wishes to book multiple meetings, add corresponding schedules, and then send email reminders
+to the meeting participants.
+
+Please directly output your planned dialogue flow without any additional analysis or explanation:
+1. ...
+2. ...
+...
+
+
+                                          Table 14: Prompt for plan generation
+                                                  Prompt for Data Evaluation
+You are asked to evaluate some synthetic dialogue data. These synthetic dialogue occur between the user, the AI assistant, and
+the tool. Please evaluate the data based on the following criteria, assigning a score from 1 to 5 for each category. Use the
+detailed descriptions below to guide your assessment:
+- Naturalness (1-5 points): Only evaluate whether the user's request and response is natural and realistic. Focus more on the
+natural flow of the conversation and less on the choice of words. For example, pay attention to whether users will ask similar
+questions in real scenarios. And assess whether user behavior is natural. For example, real users rarely ask similar questions
+consecutively or ask longer questions.
+- Coherence (1-5 points): Evaluate the overall flow and logical connection between the turns in the conversation. Focus on
+checking whether the user's previous and subsequent rounds of requests are relevant.
+- Helpfulness (1-5 points): Determine the effectiveness and value of the AI assistant's responses in addressing the user's needs.
+- Accuracy (1-5 points): Check for the accuracy and consistency of the information provided. Everything returned by the tool
+is assumed to be accurate.
+Please use a more **CRITICAL** and **STRICT** evaluation method. After scoring, please provide brief comments or
+feedback for each category to explain your ratings.
+
+Please provide your evaluation in the following format:
+
+Evaluation of Synthetic Dialogue Data
+
+1. Naturalness: [Score] / 5
+- Comments: [Brief comments or feedback]
+
+2. Coherence: [Score] / 5
+- Comments: [Brief comments or feedback]
+
+3. Helpfulness: [Score] / 5
+- Comments: [Brief comments or feedback]
+
+4. Accuracy: [Score] / 5
+- Comments: [Brief comments or feedback]
+
+The dialogue you need to evaluate are as follows:
+
+
+                                      Table 15: Prompt for GPT-4 Data Evaluation
+                                                      Prompt for User Agent
+Please continue the next turn of dialogue based on the given tool definitions, the history of the dialogue, and the dialogue flow
+plan.
+The requirements are as follows:
+1. Only continue one turn, and the turn to be continued must be a user turn.
+2. If the last turn of the history is the assistant asking for clarification, the user turn to be continued must provide the necessary
+parameters for the tool call as much as possible.
+3. If the last turn of the history is the assistant fulfilling the requirement and returning the result, the user should make a new
+requirement. The new requirement should strictly adhere to the planned dialogue flow.
+4. Please use [style] language style for the user turn to be continued. You can use references, transitions, and other methods to
+make the conversation more natural.
+5. The requirement for the user turn to be continued must be clear and a problem that the assistant can immediately solve using
+the tool. The necessary parameters for the assistant to ask for clarification should also be provided immediately and not later.
+6. Before continuing the writing, please clarify which step of the planned dialogue flow the current conversation is in, and
+output it.
+
+Here is an example for reference:
+<Start of Tool Definition>
+{{"name": "book_flight", "description": "Flight boo king tools", "arguments": {{"type": "object", "properties":
+{{"from_city_name": {{"description": "departure city", "type": "string"}}, "to_city_name": {{"description": "arrival city",
+"type": "string"}}, "depart_date": {{"description": "Departure date, in the format of YYYY-MM-dd, for example: 2024-02-24",
+"type": "string"}}, "flightNo": {{"description": "flight number", "type": "string"}}, "carbinClass": {{"description": "Class of
+service, such as Economy Class Y", "type": "string"}}}}, "required": ["from_city_name", "to_city_name", "depart_date"]}}}}
+<End of Tool Definition>
+<Start of Dialogue Flow Plan>
+1. Tool call requirement: The user proposes a request to book a flight ticket.
+2. Tool call requirement: The user adds a request to book a flight ticket.
+3. Chitchat: The user chats with the assistant about business trip issues.
+<End of Dialogue Flow Plan>
+<Start of Dialogue History>
+<system>The current time is 2023-5-24 08:00:00.</system>
+<system>The user is currently in Shenzhen.</system>
+<user>I need help booking a flight to Beijing on June 1st. Can you assist me?</user>
+<assistant>Sure, I will help you book a flight. Please wait a moment. book_flight|{{"from_city_name": "Shenzhen",
+"to_city_name": "Beijing", "depart_date": "2023-06-01"}}</assistant>
+<tool>{{"flight_message": "Flight booking successful. The details are as follows: Flight number YX002, flight time 2023-06-
+01 11:00:00 -- 15:00:00, from Shenzhen Bao'an Airport to Beijing Capital International Airport."}}</tool>
+<assistant>I have booked a flight for you on June 1st, 2023, from 11:00 AM to 3:00 PM, from Shenzhen Bao'an Airport to
+Beijing Capital International Airport. The flight number is YX002.</assistant>
+<End of Dialogue History>
+
+The expected output in this example is as follows:
+<Start of Completed Process>
+1. Tool call requirement: User requests to book a flight ticket.
+<End of Completed Process>
+<Start of Current Process>
+2. Tool call requirement: User needs to add a flight ticket booking requirement.
+<End of Current Process>
+<Start of Continuation>
+<user>Please book another return ticket, coming back on June 5th.</user>
+<End of Continuation>
+
+Here is the dialogue you need to continue:
+<Start of Tool Definition>
+[tool_definition]
+<End of Tool Definition>
+<Start of Dialogue Flow Plan>
+[conversation_plan]
+<End of Dialogue Flow Plan>
+<Start of Dialogue History>
+[conversation_begin]
+<End of Dialogue History>
+
+
+                                               Table 16: Prompt for User agent
+                                                     Prompt for Assistant Agent
+You are an experienced assistant who resolves user issues by calling tools when necessary, and responds appropriately when
+tool call is not required. When you receive the return value from the tool, reply to the user based on the return value.
+
+There are three examples,
+
+Example 1.
+<user>I need help booking a flight to Beijing on June 1st. Can you assist me?</user>
+<assistant>Sure, I will help you book a flight. Please wait a moment. book_flight|{{"from_city_name": "Shenzhen",
+"to_city_name": "Beijing", "depart_date": "2023-06-01"}}</assistant>
+
+Example 2.
+<tool>{{"flight_message": "Flight booking successful. The details are as follows: Flight number YX002, flight time 2023-06-
+01 11:00:00 -- 15:00:00, from Shenzhen Bao'an Airport to Beijing Capital International Airport."}}</tool>
+<assistant>I have booked a flight for you on June 1st, 2023, from 11:00 AM to 3:00 PM, from Shenzhen Bao'an Airport to
+Beijing Capital International Airport. The flight number is YX002.</assistant>
+
+Example 3.
+<user> All this traveling recently is really taking a toll on my sleep. </user>
+<assistant>This might be due to jet lag. It could be helpful if you rest a bit earlier tonight. Before going to bed, you might want
+to try some relaxing activities, like reading a physical book, listening to gentle music, or practicing meditation, to help ease the
+stress that has built up during the day. </assistant>
+
+Here are the guidelines for tool calls:
+1. Inquiry for missing required parameters from the user only when necessary. If the required parameters are either empty or
+fully provided, proceed with the tool call directly.',
+2. Do not fabricate information for historical data or parameters not specified by the system or the user. Avoid using any vague
+pronouns such as "my XX," "the user," etc.',
+3. Any information already provided by the user should be included as parameter values where applicable, even if they are
+optional parameters.
+
+
+                                           Table 17: Prompt for Assistant agent
+
+
+
+
+                                                       Prompt for Tool Agent
+Now, you are to act as a tool. Given the definition of the tool and the corresponding tool call statement, you need to simulate
+the tool's response based on your own knowledge, and then return the result to the user in a specific format.
+
+Here is the definition of the tool:
+[tool_defs]
+
+The tool call statement you receive is as follows:
+[tool_calls]
+
+Please return the simulated tool-generated response in the following JSON format, where each list element represents the
+return of a single call. Ensure the entire result can be read by json.loads. Please don't output any additional analysis or
+explanation.
+[
+   {
+       "name": ...,
+       "results": ...
+   },
+   {
+       "name": ...,
+       "results": ...
+   }
+   ...
+]
+
+
+                                              Table 18: Prompt for Tool agent
+ 1   {
+ 2       " type ": " function " ,
+ 3       " function ": {
+ 4            " name ": " getcurrency " ,
+ 5            " description ": " Get the current exchange rate for a specific
+         currency pair " ,
+ 6            " parameters ": {
+ 7                 " type ": " object " ,
+ 8                 " properties ": {
+ 9                      " basecurrency ": {
+10                           " type ": " string " ,
+11                           " description ": " The base currency code , e.g., USD "
+12                      },
+13                      " targetcurrency ": {
+14                           " type ": " string " ,
+15                           " description ": " The target currency code , e.g., EUR "
+16                      }
+17                 },
+18                 " required ": [" basecurrency " , " targetcurrency "]
+19            },
+20            " results ": {
+21                 " type ": " object " ,
+22                 " properties ": {
+23                      " exchangerate ": {
+24                           " type ": " number " ,
+25                           " description ": " The current exchange rate from base
+         currency to target currency "
+26                      },
+27                      " last_updated ": {
+28                           " type ": " string " ,
+29                           " description ": " The date and time when the exchange
+         rate was last updated "
+30                      }
+31                 }
+32            }
+33       }
+34   }
+
+
+                              Figure 2: Example tool in JSON format.
+

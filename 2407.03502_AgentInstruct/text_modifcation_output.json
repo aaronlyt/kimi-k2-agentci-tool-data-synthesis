@@ -1,0 +1,96 @@
+{
+  "skill": "Text Modification",
+  "strategy": "retrieval",
+  "num_seeds": 1,
+  "num_instructions": 8,
+  "instructions": [
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "**Convert to uppercase** – Change all letters to uppercase: \"THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG.\""
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "**Convert to lowercase** – Change all letters to lowercase: \"the quick brown fox jumps over the lazy dog.\""
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "**Convert to title case** – Capitalize the first letter of every word: \"The Quick Brown Fox Jumps Over The Lazy Dog.\""
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "**Convert to sentence case** – Ensure only the first letter of the sentence is capitalized and the rest are lowercase (the input is already in sentence case, so apply this rule explicitly): \"The quick brown fox jumps over the lazy dog.\""
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "**Convert to alternating case (start with uppercase)** – Alternate between uppercase and lowercase letters, starting with an uppercase first letter: \"ThE QuIcK BrOwN fOx JuMpS oVeR tHe LaZy DoG.\""
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "As a secret agent, the fox must disguise the message by converting all letters to uppercase and then reversing the entire string, ensuring the resulting output reads the same backward and forward as a palindrome.",
+        "refined_from": {
+          "skill": "Text Modification",
+          "category": "Text Capitalization",
+          "payload": {
+            "context": "The quick brown fox jumps over the lazy dog.",
+            "instruction": "**Convert to uppercase** – Change all letters to uppercase: \"THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG.\""
+          }
+        }
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "Make every letter humble, small, and low,\nBut if a vowel beyond the first is found,\nThen raise that vowel to shout above the rest,\nWhile all else stays submissive to the ground.",
+        "refined_from": {
+          "skill": "Text Modification",
+          "category": "Text Capitalization",
+          "payload": {
+            "context": "The quick brown fox jumps over the lazy dog.",
+            "instruction": "**Convert to lowercase** – Change all letters to lowercase: \"the quick brown fox jumps over the lazy dog.\""
+          }
+        }
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Text Capitalization",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "**Reverse the alphabet, then count to five—  \nThe fifth of each you must keep bold and wide.  \nThe words disguise a title case so sly,  \nUnlock the code, and let the answer hide.**",
+        "refined_from": {
+          "skill": "Text Modification",
+          "category": "Text Capitalization",
+          "payload": {
+            "context": "The quick brown fox jumps over the lazy dog.",
+            "instruction": "**Convert to title case** – Capitalize the first letter of every word: \"The Quick Brown Fox Jumps Over The Lazy Dog.\""
+          }
+        }
+      }
+    }
+  ]
+}

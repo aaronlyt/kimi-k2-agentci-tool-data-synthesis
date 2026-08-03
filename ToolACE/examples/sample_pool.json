@@ -1,0 +1,88 @@
+[
+  {
+    "name": "get_weather",
+    "description": "Get the current weather for a given location.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "location": {"type": "string", "description": "City name or 'lat,long'."},
+        "units": {"type": "string", "enum": ["celsius", "fahrenheit"], "description": "Temperature unit."}
+      }
+    },
+    "required": ["location"],
+    "returns": {
+      "type": "object",
+      "properties": {
+        "temperature": {"type": "number"},
+        "condition": {"type": "string"},
+        "units": {"type": "string"}
+      }
+    },
+    "diversity_level": 1
+  },
+  {
+    "name": "search_web",
+    "description": "Search the web and return the top results for a query.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {"type": "string", "description": "The search query."},
+        "max_results": {"type": "integer", "description": "Max number of results to return.", "default": 5}
+      }
+    },
+    "required": ["query"],
+    "returns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string"},
+          "url": {"type": "string"},
+          "snippet": {"type": "string"}
+        }
+      }
+    },
+    "diversity_level": 1
+  },
+  {
+    "name": "send_email",
+    "description": "Send an email to a single recipient.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "to": {"type": "string", "description": "Recipient email address."},
+        "subject": {"type": "string", "description": "Email subject line."},
+        "body": {"type": "string", "description": "Email body text."}
+      }
+    },
+    "required": ["to", "subject", "body"],
+    "returns": {
+      "type": "object",
+      "properties": {
+        "status": {"type": "string"},
+        "message_id": {"type": "string"}
+      }
+    },
+    "diversity_level": 1
+  },
+  {
+    "name": "get_stock_price",
+    "description": "Get the latest price of a stock by its ticker symbol.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "ticker": {"type": "string", "description": "Stock ticker symbol, e.g. AAPL."}
+      }
+    },
+    "required": ["ticker"],
+    "returns": {
+      "type": "object",
+      "properties": {
+        "ticker": {"type": "string"},
+        "price": {"type": "number"},
+        "currency": {"type": "string"}
+      }
+    },
+    "diversity_level": 1
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "__comment": "Seed input for the K2-agentic runner. 'api_docs' feed Alg-4 context-tree extraction (Stage 1 tool synthesis); 'github_repos' feed Alg-3 real-MCP ingestion (left empty here -> Stage 1 is 100% synthetic). Edit this file, or run with --seed <path> to supply your own. Schema: {api_docs: [str], github_repos: [str]}.",
+  "api_docs": [
+    "WeatherAPI — a weather service. Exposes: get_current_weather(city, units) returning temperature/humidity/conditions; get_forecast(city, days) returning a daily forecast list; list_alerts(region) returning active weather alerts.",
+    "FinanceAPI — a personal-finance service. Exposes: convert_currency(amount, from_currency, to_currency); get_account_balance(account_id); transfer_funds(from_id, to_id, amount); list_transactions(account_id, limit)."
+  ],
+  "github_repos": []
+}
