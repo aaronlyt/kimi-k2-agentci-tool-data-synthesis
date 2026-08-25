@@ -1,6 +1,6 @@
 # toolsynth · 工具使用数据合成方法统一框架
 
-> 本仓库复现 **Kimi K2 §3.1.1 的 Agentic 数据合成流水线**及其全部"祖先"论文方法，统一实现于 `toolsynth` 框架：core 提供统一抽象与过程模板，共享算法组件按职责分包，每篇论文算法是 `methods/` 下的一个具体 pipeline；行为由 golden fixture 对拍基线保障（§5）。
+> 本仓库复现 **Kimi K2 §3.1.1 的 Agentic 数据合成流水线**及其全部"祖先"论文方法，统一实现于 `toolsynth` 框架：core 提供统一抽象与过程模板，共享算法组件按职责分包，每篇论文算法是 `methods/` 下的一个具体 pipeline；行为由 golden tests 保障（§5）。
 
 ---
 
@@ -107,9 +107,9 @@ result.payload             # 方法定义的结构化结果（如生成的语料
 | toolace | TSS→SDG（G4 循环）→DLV 级联 | context_tree、diversity、chat_n 投票、local_nll、DLV 规则层（经中性桥接） |
 | k2-agentic | 4 stage 融合 + 混合环境路由 | schemas（规范契约即 k2 版）、world_model、tool_loop 两层循环、规则桥、EA/PA |
 
-## 5. 测试体系（golden 对拍）
+## 5. 测试体系（golden tests）
 
-- **golden 对拍**：`tests/golden/` 以脚本化的 FakeLLMClient 驱动每个方法，对拍已提交的 fixture JSON（`tests/golden/*.json`）；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。
+- **golden tests**：`tests/golden/` 以脚本化的 FakeLLMClient 驱动每个方法，与已提交的 fixture JSON（`tests/golden/*.json`）精确比对；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。
 - **全套测试**：`python -m pytest tests/ -q` = core 原语单测 + 各方法单测 + golden。
 
 **已知的语义分歧（显式参数化，绝不静默合并）**：
