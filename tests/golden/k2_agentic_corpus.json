@@ -1,0 +1,33 @@
+[
+  {
+    "task": "Check the balance and report the result.",
+    "domain": "",
+    "difficulty": "simple",
+    "n_messages": 5,
+    "final_state": {
+      "balance": 100
+    },
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a careful assistant. Use the available tools to complete the user's task."
+      },
+      {
+        "role": "user",
+        "content": "Please check the balance and report the result."
+      },
+      {
+        "role": "assistant",
+        "content": ""
+      },
+      {
+        "role": "tool",
+        "content": "ok: processed"
+      },
+      {
+        "role": "assistant",
+        "content": "Done. The balance is now recorded."
+      }
+    ]
+  }
+]

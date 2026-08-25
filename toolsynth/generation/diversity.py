@@ -29,17 +29,38 @@ DIVERSITY_INDICATORS: tuple[str, ...] = (
 def select_diversity_indicators(
     rng: random.Random,
     indicators: Optional[Sequence[str]] = None,
+    *,
+    strategy: str = "uniform-subset",
 ) -> list[str]:
-    """Uniformly sample a non-empty subset of the indicator set.
+    """Sample a non-empty subset of the indicator set.
 
     ``[INFERRED, ToolACE §2.1 line 58]`` — the paper names the indicator
-    set but not the selector; uniform random choice of >= 1 indicator per
-    evolved tool is the faithful default. At least one indicator is always
-    selected so every evolved tool is diversified.
+    set but not the selector. Two historical semantics, kept as explicit
+    strategies (a KNOWN DIVERGENCE between the two implementations of the
+    same ancestor mechanism):
+
+    * ``"uniform-subset"`` (ToolACE canonical): draw ``k`` uniformly from
+      ``[1, len(pool)]`` then a uniform ``k``-subset — uniform over subset
+      *sizes*;
+    * ``"per-item"`` (k2-agentic historical): each indicator is included
+      with an independent 50% coin flip, re-sampled until non-empty
+      (geometric(1/2), expected 2 draws) — biases toward smaller subsets.
+
+    At least one indicator is always selected so every evolved tool is
+    diversified.
     """
     pool = list(indicators if indicators is not None else DIVERSITY_INDICATORS)
-    k = rng.randint(1, len(pool))
-    return rng.sample(pool, k)
+    if not pool:
+        raise ValueError("indicator pool is empty")
+    if strategy == "uniform-subset":
+        k = rng.randint(1, len(pool))
+        return rng.sample(pool, k)
+    if strategy == "per-item":
+        while True:
+            chosen = [item for item in pool if rng.random() < 0.5]
+            if chosen:
+                return chosen
+    raise ValueError(f"unknown diversity selection strategy {strategy!r}")
 
 
 __all__ = ["DIVERSITY_INDICATORS", "select_diversity_indicators"]
