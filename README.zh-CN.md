@@ -1,0 +1,177 @@
+<div align="center">
+
+# toolsynth
+
+**工具使用数据合成方法统一复现框架**
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+![Python](https://img.shields.io/badge/python-3.12%2B-blue)
+![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-5-brightgreen)
+![API](https://img.shields.io/badge/LLM%20%E5%90%8E%E7%AB%AF-OpenAI%20%E5%85%BC%E5%AE%B9-orange)
+
+在一套统一的核心抽象上复现 **Kimi K2 §3.1.1 的 Agentic 工具使用数据合成流水线**
+及其四个"祖先"方法——Self-Instruct、AgentInstruct、ACEBench、ToolACE：每篇论文是
+`methods/` 下一个自包含的包，共享 LLM / schema / 生成 / 验证 / 评测 / 环境组件，
+行为由 golden tests 锁定。
+
+</div>
+
+---
+
+## Highlights
+
+- **5 篇论文、1 个框架** —— 每个方法位于 `toolsynth/methods/<paper>/`，自带 config、pipeline、prompts 与论文文档；算法机制共享实现，不再重复。
+- **面向扩展** —— 新增一篇论文 = 一个 `MethodConfig` 子类 + 一个 `BasePipeline` 子类（及其 stages）+ 一个 `@register_method`，框架其余部分零改动。
+- **全局唯一的 LLM client** —— 单一 OpenAI 兼容 client，内置重试退避、n-sampling 回退、JSON 自纠错与推理模型（`reasoning_content`）处理；脚本化的 `FakeLLMClient` 驱动全部离线测试。
+- **统一的运行追踪与日志** —— 每次 run 将逐 stage 计时与 `Alg-X` 溯源标签写入 `debug/stages.jsonl`；控制台日志只有 `--log-level` 一个旋钮。
+- **保真优先** —— prompts 与超参带来源标注（`[paper]`、`[INFERRED]`、`[UNRESOLVED]`）；论文沉默标量保持必填、绝不捏造默认值。
+
+## 方法一览
+
+| 方法 | 论文 | 流水线形态 |
+|---|---|---|
+| `self-instruct` | [Self-Instruct (arXiv 2212.10560)](https://arxiv.org/abs/2212.10560) | 非线性 bootstrap 循环，4 个 Alg 模块 |
+| `agent-instruct` | [AgentInstruct (arXiv 2407.03502)](https://arxiv.org/abs/2407.03502) | SkillRegistry（17 技能，3 个已接线）+ 三条 flow |
+| `acebench` | [ACEBench (arXiv 2501.12851)](https://arxiv.org/abs/2501.12851) | 单 pipeline 五模式（construct / special / agent / grade / overall） |
+| `toolace` | [ToolACE (arXiv 2409.00920)](https://arxiv.org/abs/2409.00920) | TSS → SDG（G4 循环）→ DLV 级联 |
+| `k2-agentic` | [Kimi K2 §3.1.1 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4 stage 融合流水线，混合环境路由 |
+
+每个方法的论文原文与实现笔记在 `toolsynth/methods/<method>/docs/`。
+
+## 安装
+
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -e .        # 依赖：openai>=1.50、pydantic>=2.5
+```
+
+密钥从不硬编码，一律读环境变量：
+
+```bash
+export DEEPSEEK_API_KEY=sk-...        # 或 OPENAI_API_KEY（+ OPENAI_BASE_URL、TOOLSYNTH_MODEL）
+```
+
+生成端点默认 DeepSeek `deepseek-v4-flash`（推理模型，`reasoning_content` 由统一 client 处理）；本地 NLL 打分（ToolACE Eq. 1 / k2 student model）用 `ToolACE/models/` 下的 Qwen checkpoint 前向计算，不走 API。
+
+## 快速开始
+
+**CLI**
+
+```bash
+python -m toolsynth list                     # 已注册方法
+python -m toolsynth config <method> --json   # 解析后的完整配置（检查优先级）
+python -m toolsynth run <method> [flags]     # 端到端运行；各方法 flag 见 --help
+python -m toolsynth run <method> --log-level DEBUG
+```
+
+**Python API**
+
+```python
+from toolsynth import AutoPipeline, list_methods
+from toolsynth.cli import configure_logging
+
+print(list_methods())      # ['acebench', 'agent-instruct', 'k2-agentic', ...]
+configure_logging("INFO")  # 程序化调用需自行配置控制台日志
+
+# self-instruct 全字段有默认值；overrides 是最高优先级的显式参数
+pipe = AutoPipeline.create("self-instruct", overrides={"target": 181})
+result = pipe.run()        # → RunResult
+result.run_dir             # runs/<method>/<id>/（含 debug/stages.jsonl）
+result.artifacts           # 落盘产物路径列表（如 machine_tasks.jsonl）
+result.payload             # 方法定义的结构化结果
+```
+
+**各方法入口**
+
+| 方法 | 命令 |
+|---|---|
+| self-instruct | `python -m toolsynth run self-instruct --target 176 --seed 0 --out runs/self-instruct/machine_tasks.jsonl`（`target` 为含 175 条种子在内的任务池总量；默认 176 即历史小规模 run） |
+| agent-instruct | `python -m toolsynth run agent-instruct --skill "Tool Use" --kind code --strategy hypothesize ...`（`--list-skills` 列出 17 技能） |
+| acebench | `python -m toolsynth run acebench --mode {construct\|special\|agent\|grade\|overall} ...` |
+| toolace | `python -m toolsynth run toolace --raw-docs <json> --target-api-count N --n-dialogs K --out ...`，或 `--api-pool <json>` 注入预制 API 池直接跳过 TSS（支持 `TOOLACE_*` 环境覆盖） |
+| k2-agentic | `python -m toolsynth run k2-agentic --seed <seed.json> --targets N --agents 1 --max-turns T ...`（smoke 开关：`--smoke-targets-real`、`--embed-backend`） |
+
+## 配置
+
+取值优先级：**CLI flag / `overrides` > 环境变量 > 根级 `config.local.py` > 方法默认**。
+
+- 环境变量：`OPENAI_API_KEY` / `OPENAI_BASE_URL` / `TOOLSYNTH_MODEL`，以及按字段的 `TOOLSYNTH__<FIELD>`。
+- `config.local.py`（gitignored）：`UPPERCASE = ...` 形式的键绑定同名字段（如 `QWEN_STUDENT_PATH`）。
+- `python -m toolsynth config <method> --json` 打印完全解析后的配置。
+- 注意：`k2-agentic` 有多个论文沉默超参为**必填、无默认值**——需经 CLI / overrides / `config.local.py` 提供。
+
+## 架构
+
+内核 `toolsynth/core` 定义四个抽象：
+
+| 抽象 | 职责 |
+|---|---|
+| `core.MethodConfig` | 每方法一个配置子类；统一取值优先级 |
+| `core.BasePipeline` / `BaseStage` | 抽象过程：`run()` 执行装配好的 stage 序列；非线性流程可 override `run()` |
+| `toolsynth.AutoPipeline` | 方法注册表：`AutoPipeline.create("toolace", overrides={...})` |
+| `core.RunContext` | 运行期上下文：stage 追踪（`debug/stages.jsonl`）、指标、产物登记、事件流（`ctx.append` / `ctx.metric`） |
+
+```
+toolsynth/
+├── core/           # config（MethodConfig/LLMSettings）、registry（AutoPipeline）、
+│                   #   RunContext、io、BasePipeline/BaseStage
+├── llm/            # 唯一的 OpenAI 兼容 client（重试退避 + n-sampling 回退 +
+│                   #   JSON 自纠错）、FakeLLMClient、本地 NLL 打分（Eq. 1 规范实现）
+├── schemas/        # 规范 pydantic 契约（ToolSpec/State/Obs/Rubric/Trajectory/...）
+│                   #   + ApiDef 格式适配器（ToolACE 双向 / ACEBench / AgentInstruct）
+├── generation/     # 统一 tool-call 循环、用户模拟 finish-token 协议、
+│                   #   上下文树、多样性算子
+├── verification/   # DLV 规则层 R1–R4、级联短路 CompositeVerifier、
+│                   #   n-judge 投票、ROUGE-L 过滤
+├── evaluation/     # ACEBench 4 格式解析脊柱、EA/PA（LCS + 单调匹配双策略）、
+│                   #   graders、√-加权 overall
+├── environment/    # WorldModelSimulator（k2 六步复合）、ACEBench 沙盒（4 场景）、
+│                   #   RealSandbox（K8s）、静态响应环境
+└── methods/        # 每篇论文一个包：config.py + pipeline.py + 算法模块 + docs/
+```
+
+## 日志
+
+两层设计、单一旋钮：
+
+- **人读控制台日志**走 stdlib `logging`。`run` 子命令自带 `--log-level {DEBUG,INFO,WARNING,ERROR}`（默认取 `$TOOLSYNTH_LOG_LEVEL`，否则 INFO）——ToolACE 的流水线进度、ACEBench 的 `[construct]/[agent]/...` 阶段行（失败样本 WARNING + DEBUG 级 traceback）、AgentInstruct 的逐 seed 进度（默认 DEBUG，`AGENTINSTRUCT_VERBOSE` / `--verbose` 提升为 INFO）全部由这一个旋钮控制。程序化调用用 `toolsynth.cli.configure_logging("INFO")`。
+- **机器可读运行日志**始终开启、不受 verbosity 控制：每次 run 将逐 stage 计时与 `Alg-X` 溯源标签写入 `runs/<method>/<id>/debug/stages.jsonl`，另有事件流（`ctx.append`，如 `rollouts.jsonl`）与指标（`ctx.metric`）。
+
+## 测试
+
+- **golden tests** —— `tests/golden/` 以脚本化的 `FakeLLMClient` 驱动每个方法，与已提交的 fixture JSON（`tests/golden/*.json`）精确比对；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。
+- **全套测试** —— `python -m pytest tests/ -q` = core 原语单测 + 各方法单测 + golden tests。
+
+方法间已知的语义分歧显式参数化，绝不静默合并：
+
+- Process Accuracy：LCS（ACEBench 语义）vs 单调顺序子集（k2 拒绝采样）→ `MatchingStrategy`；
+- 多样性算子选择：均匀非空子集（ToolACE）vs 逐项 50%（k2）→ `strategy` 参数；
+- Eq. 1 无定义（响应零 token）：返回 `None` 跳过样本（ToolACE 规范）vs `0.0`（k2）；k2 路径取 `None`（文档记录）。
+
+## 方法溯源
+
+K2 §3.1.1 是对祖先方法的融合——每个机制都可溯源
+（详见 `toolsynth/methods/k2_agentic/docs/`）：
+
+- Stage 1 工具生成 ← ToolACE TSS + Self-Instruct 去重
+- Stage 2 智能体与任务 ← AgentInstruct 人格 + ToolACE H_M
+- Stage 3 轨迹生成 ← ACEBench 状态模型 / user-sim + ToolACE 执行
+- Stage 4 质量过滤 ← ToolACE DLV + Self-Instruct + ACEBench EA/PA
+
+## 范围与保真声明
+
+- **method-only 复现** —— 不含训练、不含 benchmark 数字；"跑通"指机制与接线正确，不承诺论文规模的数据或质量指标。
+- **真实端点验证** —— self-instruct、toolace、k2-agentic 已在真实 DeepSeek 端点（`deepseek-v4-flash`，小预算，2026-08）端到端跑通并校验产物；ACEBench 由 fake-client 单测覆盖。
+- ToolACE / k2 / ACEBench 的 agent prompts 多为从论文 prose 重建（`[INFERRED]`），非逐字复原；论文沉默超参一律 `[UNRESOLVED]` 必填、无捏造默认。
+- `requirements.txt` 是共享 venv 的冻结快照；依赖以 `pyproject.toml` 为准（可选组：`nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`）。
+
+## 参考文献
+
+| 论文 | 链接 |
+|---|---|
+| Self-Instruct: Aligning Language Models with Self-Generated Instructions | [arXiv 2212.10560](https://arxiv.org/abs/2212.10560) |
+| AgentInstruct: Toward Generative Data Augmentation with Different Levels of Complexity | [arXiv 2407.03502](https://arxiv.org/abs/2407.03502) |
+| ACEBench: Who Wins the Match Point in Tool Usage? | [arXiv 2501.12851](https://arxiv.org/abs/2501.12851) |
+| ToolACE: Winning the Points of LLM Function Calling | [arXiv 2409.00920](https://arxiv.org/abs/2409.00920) |
+| Kimi K2: Open Agentic Intelligence | [arXiv 2507.20534](https://arxiv.org/abs/2507.20534) |
