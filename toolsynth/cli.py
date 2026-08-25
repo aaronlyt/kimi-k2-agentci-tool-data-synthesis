@@ -51,7 +51,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "config":
         cls = get_method_cls(args.method)
-        config = cls.config_cls.load()
+        try:
+            config = cls.config_cls.load()
+        except Exception as exc:  # e.g. required [UNRESOLVED] scalars missing
+            print(f"[toolsynth] {args.method}: config incomplete ({exc})")
+            print(
+                "[toolsynth] methods with paper-silent [UNRESOLVED] scalars require "
+                "them explicitly (CLI flags / TOOLSYNTH__<FIELD> env / config.local.py) "
+                "— no invented defaults."
+            )
+            return 1
         if args.json:
             print(json.dumps({"method": config.method, **config.model_dump(mode="json")}, indent=2))
         else:
