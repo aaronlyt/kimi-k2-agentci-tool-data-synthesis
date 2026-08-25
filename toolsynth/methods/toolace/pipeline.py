@@ -3,7 +3,7 @@
 Port of the legacy ``ToolACE/src/toolace/pipeline.py`` (orchestration logic,
 the Step G4 control loop and the ``ON_BUDGET_EXHAUSTED = "keep"`` terminal
 policy verbatim) onto the toolsynth
-:class:`~toolsynth.pipeline.BasePipeline` template:
+:class:`~toolsynth.core.BasePipeline` template:
 
 * construction wires the shared framework client, the three SDG agents, the
   Alg-2 generator, the Alg-5 rule verifier (the :mod:`.dlv.bridge` wrapper
@@ -56,7 +56,7 @@ from toolsynth.core.io import write_jsonl
 from toolsynth.core.registry import register_method
 from toolsynth.llm.base import BaseLLMClient
 from toolsynth.llm.openai_compat import OpenAICompatLLMClient
-from toolsynth.pipeline.base import BasePipeline
+from toolsynth.core.pipeline import BasePipeline
 
 from .api_pool_io import load_api_pool, save_api_pool
 from .config import ToolACEConfig

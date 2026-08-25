@@ -1,7 +1,7 @@
 """Method registry + ``AutoPipeline`` (``AutoModel`` analogue).
 
 A paper reproduction registers itself with ``@register_method`` on its
-:class:`toolsynth.pipeline.BasePipeline` subclass; ``AutoPipeline.create``
+:class:`toolsynth.core.BasePipeline` subclass; ``AutoPipeline.create``
 then instantiates it by key, e.g.::
 
     AutoPipeline.create("toolace", {"n_dialogs": 3})
@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Mapping, Optional
 
-if TYPE_CHECKING:  # pragma: no cover - import cycle guard
+if TYPE_CHECKING:  # annotation-only imports (kept lazy to avoid kernel import order churn)
     from toolsynth.core.config import MethodConfig
-    from toolsynth.pipeline.base import BasePipeline
+    from toolsynth.core.pipeline import BasePipeline
 
 _METHOD_REGISTRY: dict[str, "type[BasePipeline]"] = {}
 

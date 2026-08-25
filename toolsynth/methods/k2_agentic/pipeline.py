@@ -47,7 +47,7 @@ from toolsynth.environment.world_model import (
 from toolsynth.llm.base import BaseLLMClient
 from toolsynth.llm.local_nll import BaseNLLErrorScorer
 from toolsynth.llm.openai_compat import OpenAICompatLLMClient
-from toolsynth.pipeline.base import BasePipeline, BaseStage
+from toolsynth.core.pipeline import BasePipeline, BaseStage
 from toolsynth.schemas.agent import Agent
 from toolsynth.schemas.tool_spec import ToolSpec
 from toolsynth.schemas.trajectory import SANDBOX_DOMAINS, Task, Trajectory

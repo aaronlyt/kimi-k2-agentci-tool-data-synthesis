@@ -24,7 +24,7 @@ from toolsynth.core.context import RunContext, RunResult
 from toolsynth.core.registry import register_method
 from toolsynth.llm.base import BaseLLMClient
 from toolsynth.llm.openai_compat import OpenAICompatLLMClient
-from toolsynth.pipeline.base import BasePipeline
+from toolsynth.core.pipeline import BasePipeline
 
 from .config import AgentInstructConfig
 from .orchestrator import (

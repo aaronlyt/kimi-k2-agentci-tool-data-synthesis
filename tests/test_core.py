@@ -92,7 +92,7 @@ def test_run_context_stage_log(tmp_path, monkeypatch):
 
 
 def test_registry_rejects_duplicate_and_unnamed(tmp_path):
-    from toolsynth.pipeline.base import BasePipeline
+    from toolsynth.core.pipeline import BasePipeline
 
     @register_method
     class _P1(BasePipeline):

@@ -1,7 +1,7 @@
 """toolsynth — a transformers-style framework for tool-use data synthesis.
 
 Unified abstract base classes + abstract processes (``toolsynth.core``,
-``toolsynth.pipeline``) with one concrete implementation per reproduced
+incl. ``BasePipeline``) with one concrete implementation per reproduced
 paper under ``toolsynth.methods``:
 
 * ``self_instruct``  — arXiv 2212.10560
@@ -16,7 +16,7 @@ The transformers analogue:
 transformers                toolsynth
 ==========================  =============================================
 ``PretrainedConfig``        :class:`toolsynth.core.MethodConfig`
-``PreTrainedModel``         :class:`toolsynth.pipeline.BasePipeline`
+``PreTrainedModel``         :class:`toolsynth.core.BasePipeline`
 ``AutoModel.from_pretrained`` :meth:`toolsynth.AutoPipeline.create`
 ``Trainer`` state/callbacks :class:`toolsynth.core.RunContext`
 shared backbones            ``toolsynth.llm`` / ``schemas`` / ``generation``
@@ -32,7 +32,7 @@ __version__ = "0.1.0"
 from toolsynth.core.config import LLMSettings, MethodConfig
 from toolsynth.core.context import RunContext, RunResult
 from toolsynth.core.registry import AutoPipeline, list_methods, register_method
-from toolsynth.pipeline.base import BasePipeline, BaseStage
+from toolsynth.core.pipeline import BasePipeline, BaseStage
 
 __all__ = [
     "__version__",

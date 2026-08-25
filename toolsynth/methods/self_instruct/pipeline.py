@@ -24,7 +24,7 @@ from toolsynth.core.io import write_jsonl
 from toolsynth.core.registry import register_method
 from toolsynth.llm.base import BaseLLMClient
 from toolsynth.llm.openai_compat import OpenAICompatLLMClient
-from toolsynth.pipeline.base import BasePipeline
+from toolsynth.core.pipeline import BasePipeline
 from toolsynth.verification.filters import filter_tasks, make_rouge_scorer
 
 from .classification_identification import is_classification_task

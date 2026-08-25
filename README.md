@@ -10,7 +10,7 @@
 | transformers | toolsynth |
 |---|---|
 | `PretrainedConfig` | `toolsynth.core.MethodConfig`（每方法一个子类；优先级 CLI > 环境变量 > 根级 `config.local.py` > 方法默认） |
-| `PreTrainedModel` / `ModelMixin` | `toolsynth.pipeline.BasePipeline`（抽象过程模板 `run()`） |
+| `PreTrainedModel` / `ModelMixin` | `toolsynth.core.BasePipeline`（抽象过程模板 `run()`） |
 | `AutoModel.from_pretrained("gpt2")` | `toolsynth.AutoPipeline.create("toolace", **overrides)` |
 | `Trainer` + `TrainerState`/callbacks | `toolsynth.core.RunContext`（统一 stage 追踪 `debug/stages.jsonl`、指标、产物登记） |
 | 共享骨干（modeling_utils 等） | `llm` / `schemas` / `generation` / `verification` / `evaluation` / `environment` |
@@ -20,12 +20,12 @@
 
 ```
 toolsynth/
-├── core/           # config（MethodConfig/LLMSettings）、registry（AutoPipeline）、RunContext、io
+├── core/           # config（MethodConfig/LLMSettings）、registry（AutoPipeline）、RunContext、io、
+│                   #   BasePipeline/BaseStage（抽象过程；框架内核同一包，无循环导入）
 ├── llm/            # 唯一的 OpenAI 兼容 client（重试退避 + n-sampling 回退 + JSON 自纠错）、
 │                   #   FakeLLMClient（golden 测试）、本地 NLL 打分（Eq.1 规范实现）
 ├── schemas/        # 规范 pydantic 契约（ToolSpec/State/Obs/Rubric/Trajectory/...）
 │                   #   + 三个 legacy ApiDef 适配器（ToolACE 双向 / ACEBench / AgentInstruct）
-├── pipeline/       # BasePipeline / BaseStage（抽象过程）
 ├── generation/     # 统一 tool-call 循环（run_tool_segment / run_agentic_conversation）、
 │                   #   用户模拟 finish-token 协议、上下文树、多样性算子
 ├── verification/   # DLV 规则层 R1–R4（中性输入：ToolSpec + OpenAI 形消息）、
