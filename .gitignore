@@ -44,3 +44,6 @@ config.local.py
 Thumbs.db
 .idea/
 .vscode/
+
+# ---- toolsynth run outputs (regenerable) ----
+runs/
