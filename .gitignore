@@ -1,0 +1,46 @@
+# ---- Virtualenv (user-requested) ----
+.venv/
+venv/
+env/
+
+# ---- Large model checkpoints (user-requested) ----
+# Local evaluator / student checkpoints (1.6GB+); let `transformers`
+# download them on first run instead of vendoring.
+ToolACE/models/
+
+# ---- Parsed paper figure images (regenerable from paper.pdf) ----
+# Matches an `images/` directory at any depth (one per paper folder).
+images/
+
+# ---- Python bytecode / caches ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Secrets / local config -- NEVER commit ----
+# config.local.py carries API keys (DEEPSEEK_API_KEY / OPENAI_API_KEY etc.)
+.env
+.env.*
+config.local.py
+*.key
+*.pem
+
+# ---- Regenerable run outputs / logs ----
+*.log
+*.out
+
+# ---- Jupyter ----
+.ipynb_checkpoints/
+
+# ---- OS / editor noise ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
