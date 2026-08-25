@@ -31,6 +31,9 @@ class RunResult:
     stages: list[str] = field(default_factory=list)
     artifacts: list[Path] = field(default_factory=list)
     metrics: dict[str, Any] = field(default_factory=dict)
+    #: Method-defined payload (e.g. the generated corpus objects) for
+    #: programmatic consumers; artifacts carry the on-disk form.
+    payload: Any = None
 
 
 class RunContext:
@@ -110,13 +113,16 @@ class RunContext:
 
     # --- completion ---------------------------------------------------------
 
-    def finalize(self, artifacts: Sequence[Path] | None = None) -> RunResult:
+    def finalize(
+        self, artifacts: Sequence[Path] | None = None, *, payload: Any = None
+    ) -> RunResult:
         result = RunResult(
             method=self.config.method,
             run_dir=self.run_dir,
             stages=list(self._stages),
             artifacts=[Path(p) for p in (artifacts or [])] + self._artifacts,
             metrics=dict(self._metrics),
+            payload=payload,
         )
         write_json(
             self.run_dir / "summary.json",
