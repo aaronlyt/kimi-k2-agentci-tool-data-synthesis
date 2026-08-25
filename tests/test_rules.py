@@ -663,15 +663,29 @@ def test_rule_layer_empty_sample_fails_r4_3_like_toolace():
 
 # ---------------------------------------------------------------------------
 # Round-trip sanity: legacy ToolACE ApiDef -> ToolSpec -> new R1
+# (skipped once the legacy ToolACE implementation is removed post-migration)
 # ---------------------------------------------------------------------------
 
 _REPO = pathlib.Path(__file__).resolve().parents[1]
-_LEGACY_SRC = str(_REPO / "ToolACE" / "src")
-if _LEGACY_SRC not in sys.path:
-    sys.path.insert(0, _LEGACY_SRC)
+_LEGACY_SRC = _REPO / "ToolACE" / "src"
 
-from toolace.dlv.rules import api_definition as legacy_api_definition  # noqa: E402
-from toolace.schemas import ApiDef  # noqa: E402
+_legacy_available = _LEGACY_SRC.is_dir()
+if _legacy_available and str(_LEGACY_SRC) not in sys.path:
+    sys.path.insert(0, str(_LEGACY_SRC))
+
+if _legacy_available:
+    from toolace.dlv.rules import api_definition as legacy_api_definition  # noqa: E402
+    from toolace.schemas import ApiDef  # noqa: E402
+
+else:
+    # Legacy tree removed: define do-nothing stand-ins so the module still
+    # collects; every test below is skipped via the marker.
+    legacy_api_definition = None  # type: ignore[assignment]
+    ApiDef = None  # type: ignore[assignment]
+
+pytestmark_legacy_roundtrip = pytest.mark.skipif(
+    not _legacy_available, reason="legacy ToolACE implementation removed post-migration"
+)
 
 
 def _good_apidef() -> dict:
@@ -687,6 +701,7 @@ def _good_apidef() -> dict:
     }
 
 
+@pytestmark_legacy_roundtrip
 def test_roundtrip_good_apidef_passes_both_r1():
     apidef = _good_apidef()
     legacy_verdict = legacy_api_definition.check(ApiDef.from_json(apidef))
@@ -696,6 +711,7 @@ def test_roundtrip_good_apidef_passes_both_r1():
     assert new_verdict.rule == legacy_verdict.rule == "R1"
 
 
+@pytestmark_legacy_roundtrip
 def test_roundtrip_failing_apidef_fires_same_rule_id():
     # A non-Draft-7 type name ("float") fails legacy R1.1 on the ApiDef and,
     # after conversion, fails the ported R1.1 with the same rule id.
@@ -711,6 +727,7 @@ def test_roundtrip_failing_apidef_fires_same_rule_id():
     assert new_verdict.passed is False and new_verdict.rule == "R1.1"
 
 
+@pytestmark_legacy_roundtrip
 def test_roundtrip_blank_description_is_backfilled_by_adapter():
     # DOCUMENTED adapter leniency (legacy_adapters._coerce_description): a
     # blank legacy description fails legacy R1.2, but the canonical adapter

@@ -1,8 +1,0 @@
-# ToolACE reproduction — runtime dependencies.
-# (Alg-3's local evaluator needs torch + transformers; the rest of the pipeline
-#  talks to an OpenAI-compatible endpoint via the openai SDK.)
-openai>=1
-transformers>=4
-torch
-jsonschema
-regex
