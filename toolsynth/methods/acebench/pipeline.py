@@ -4,8 +4,9 @@ Ported from ``2501.12851_ACEBench/src/run.py``: one ``--mode`` switch
 chaining each pipeline end-to-end — ``construct`` / ``special`` / ``agent``
 are generation flows (traced through ``ctx.stage`` with the source-paper
 ``Alg-X`` tags), ``grade`` / ``overall`` are offline eval flows. The mode
-functions, their guards (``SystemExit`` on missing inputs) and the printed
-progress lines mirror the historical file; the JSONL/JSON I/O rides
+functions, their guards (``SystemExit`` on missing inputs) and the progress
+lines (now stdlib ``logging`` at the same points, tags kept verbatim) mirror
+the historical file; the JSONL/JSON I/O rides
 :mod:`toolsynth.core.io` and the client resolution rides
 ``MethodConfig.llm`` (the historical ``--api-key`` / ``--base-url`` /
 ``--model`` / ``--config`` flag > ``$DEEPSEEK_API_KEY`` >
@@ -25,6 +26,7 @@ chain. ``grade`` and ``overall`` are offline and build no client.
 from __future__ import annotations
 
 import asyncio
+import logging
 import traceback
 from pathlib import Path
 from typing import Any, Optional
@@ -37,6 +39,8 @@ from toolsynth.llm.openai_compat import AsyncOpenAICompatLLMClient, OpenAICompat
 from toolsynth.pipeline.base import BasePipeline
 
 from .config import ACEBenchConfig
+
+logger = logging.getLogger(__name__)
 
 #: Historical default output per mode (``src/run.py`` ``_MODE_DEFAULT_OUT``).
 _MODE_DEFAULT_OUT = {
@@ -155,11 +159,11 @@ class ACEBenchPipeline(BasePipeline[dict]):
         with ctx.stage("data.api_synthesis", "Alg-9"):
             pool = await synthesize_api_pool(
                 client, target_size=config.pool_size, model=model)
-        print(f"[construct] synthesized pool: {len(pool)} APIs")
+        logger.info("[construct] synthesized pool: %d APIs", len(pool))
         ctx.metric("pool_size", len(pool))
         if config.emit_pool:
             write_jsonl(config.emit_pool, pool)
-            print(f"[construct] wrote pool -> {config.emit_pool}")
+            logger.info("[construct] wrote pool -> %s", config.emit_pool)
 
         languages = tuple(config.languages)
         records: list[dict[str, Any]] = []
@@ -171,7 +175,8 @@ class ACEBenchPipeline(BasePipeline[dict]):
                         languages=languages, inspect=not config.no_inspect,
                         n_judges=config.n_judges)
                 except Exception as exc:  # noqa: BLE001 - one bad draw must not kill the run
-                    print(f"[construct] instance {i} FAILED {type(exc).__name__}: {exc}")
+                    logger.warning("[construct] instance %d FAILED %s: %s",
+                                   i, type(exc).__name__, exc)
                     continue
                 for lang, inst in (res.get("instances") or {}).items():
                     reference = {**(inst.get("reference") or {}), "language": lang}
@@ -182,11 +187,14 @@ class ACEBenchPipeline(BasePipeline[dict]):
                 quality = res.get("quality") or {}
                 passed = (all((v or {}).get("pass") for v in quality.values())
                           if quality else None)
-                print(f"[construct] instance {i}: {len(res.get('instances') or {})} "
-                      f"lang(s) quality_pass={passed} fell_back={res.get('classification_fell_back')}")
+                logger.info("[construct] instance %d: %d lang(s) quality_pass=%s "
+                            "fell_back=%s",
+                            i, len(res.get("instances") or {}), passed,
+                            res.get("classification_fell_back"))
         state["records"] = records
         ctx.metric("n_records", len(records))
-        print(f"[construct] wrote {len(records)} instance-language records -> {state['out_path']}")
+        logger.info("[construct] wrote %d instance-language records -> %s",
+                    len(records), state["out_path"])
 
     # --------------------------------------------------------------------------
     # 2. special — Special data + quality inspection (wired in here; absent today)
@@ -222,11 +230,12 @@ class ACEBenchPipeline(BasePipeline[dict]):
                     try:
                         inst = build_irrelevant_instance(normal)
                     except Exception as exc:  # noqa: BLE001
-                        print(f"[special] irrelevant {i} FAILED {type(exc).__name__}: {exc}")
+                        logger.warning("[special] irrelevant %d FAILED %s: %s",
+                                       i, type(exc).__name__, exc)
                         continue
                     records.append(inst)
-                    print(f"[special] irrelevant {i}: removed_apis="
-                          f"{inst['reference'].get('removed_apis')}")
+                    logger.info("[special] irrelevant %d: removed_apis=%s",
+                                i, inst["reference"].get("removed_apis"))
             else:  # incomplete / error
                 client = state["client"]
                 tools = self._special_tool_defs(config)
@@ -236,7 +245,8 @@ class ACEBenchPipeline(BasePipeline[dict]):
                         inst = await build_special_data(
                             config.category, tool_definition=tool, client=client)
                     except Exception as exc:  # noqa: BLE001
-                        print(f"[special] {config.category} {i} FAILED {type(exc).__name__}: {exc}")
+                        logger.warning("[special] %s %d FAILED %s: %s",
+                                       config.category, i, type(exc).__name__, exc)
                         continue
                     quality: Any = None
                     if not config.no_inspect:
@@ -246,12 +256,13 @@ class ACEBenchPipeline(BasePipeline[dict]):
                         except Exception as exc:  # noqa: BLE001
                             quality = {"pass": None, "error": str(exc)}
                     records.append({**inst, "_quality": quality})
-                    print(f"[special] {config.category} {i}: expected="
-                          f"{inst['reference'].get('expected')} quality_pass="
-                          f"{(quality or {}).get('pass')}")
+                    logger.info("[special] %s %d: expected=%s quality_pass=%s",
+                                config.category, i,
+                                inst["reference"].get("expected"),
+                                (quality or {}).get("pass"))
         state["records"] = records
         ctx.metric("n_records", len(records))
-        print(f"[special] wrote {len(records)} records -> {state['out_path']}")
+        logger.info("[special] wrote %d records -> %s", len(records), state["out_path"])
 
     # --------------------------------------------------------------------------
     # 3. agent — run_scenario x scenarios x repeats -> summarize (Table 4)
@@ -264,9 +275,10 @@ class ACEBenchPipeline(BasePipeline[dict]):
         from toolsynth.methods.acebench.agent.runner import run_scenario
 
         config: ACEBenchConfig = self.config  # type: ignore[assignment]
-        print("[agent] WARNING: build_task() task refs are PLACEHOLDERS (Figure 28 is "
-              "an image, not transcribed) -- EA/PA validate the live wiring, they are "
-              "not paper-comparable until a real Figure-28 prompt + tasks are supplied.")
+        logger.warning("[agent] build_task() task refs are PLACEHOLDERS (Figure 28 is "
+                       "an image, not transcribed) -- EA/PA validate the live wiring, "
+                       "they are not paper-comparable until a real Figure-28 prompt + "
+                       "tasks are supplied.")
         client, model = state["client"], state["model"]
         user_sim = config.user_sim_model or model
         names = config.scenario if config.scenario else ScenarioRegistry.names()
@@ -281,22 +293,26 @@ class ACEBenchPipeline(BasePipeline[dict]):
                             max_turns=config.max_turns,
                             max_tool_rounds=config.max_tool_rounds)
                     except Exception as exc:  # noqa: BLE001
-                        print(f"[agent] {name}#{r} FAILED {type(exc).__name__}: {exc}")
-                        traceback.print_exc()
+                        logger.warning("[agent] %s#%d FAILED %s: %s",
+                                       name, r, type(exc).__name__, exc)
+                        logger.debug("[agent] %s#%d traceback:\n%s",
+                                     name, r, traceback.format_exc())
                         continue
                     records.append(res)
                     pa = res["process_acc"]
                     pa_s = f"{pa:.3f}" if isinstance(pa, (int, float)) else str(pa)
-                    print(f"[agent] {name}#{r} EA={res['end_to_end_acc']} PA={pa_s} "
-                          f"err={res['error_kind']} tool_exhausted={res['tool_rounds_exhausted']}")
+                    logger.info("[agent] %s#%d EA=%s PA=%s err=%s tool_exhausted=%s",
+                                name, r, res["end_to_end_acc"], pa_s,
+                                res["error_kind"], res["tool_rounds_exhausted"])
         summary = summarize_agent_results(records)
         state["records"] = records
         state["summary"] = summary
         state["summary_path"] = state["out_path"].with_suffix(".summary.json")
         ctx.metric("n_agent", len(records))
         ctx.metric("Acc_Agent", summary.get("Acc_Agent"))
-        print(f"[agent] wrote {len(records)} records -> {state['out_path']}")
-        print(f"[agent] summary -> {state['summary_path']}: Acc_Agent={summary.get('Acc_Agent')}")
+        logger.info("[agent] wrote %d records -> %s", len(records), state["out_path"])
+        logger.info("[agent] summary -> %s: Acc_Agent=%s",
+                    state["summary_path"], summary.get("Acc_Agent"))
 
     # --------------------------------------------------------------------------
     # 4. grade — offline re-scoring of (instances, model outputs)
@@ -342,17 +358,17 @@ class ACEBenchPipeline(BasePipeline[dict]):
                 ng = grade_normal_instances(normal_inst, normal_out)
                 graded.extend(ng)
                 acc = sum(g["accuracy"] for g in ng) / len(ng)
-                print(f"[grade] Normal : {len(ng)} instances, Acc={acc:.3f}")
+                logger.info("[grade] Normal : %d instances, Acc=%.3f", len(ng), acc)
             if special_inst:
                 sg = grade_special_instances(special_inst, special_out)
                 graded.extend(sg)
                 acc = sum(g["accuracy"] for g in sg) / len(sg)
-                print(f"[grade] Special: {len(sg)} instances, Acc={acc:.3f}")
+                logger.info("[grade] Special: %d instances, Acc=%.3f", len(sg), acc)
             if not graded:
                 raise SystemExit("grade: nothing to grade (no records / no model_output)")
         state["records"] = graded
         ctx.metric("n_graded", len(graded))
-        print(f"[grade] wrote {len(graded)} graded records -> {state['out_path']}")
+        logger.info("[grade] wrote %d graded records -> %s", len(graded), state["out_path"])
 
     # --------------------------------------------------------------------------
     # 5. overall — combine the three category results into one Table-2 row
@@ -377,11 +393,13 @@ class ACEBenchPipeline(BasePipeline[dict]):
         for key in ("n_normal", "n_special", "n_agent", "Acc_Normal", "Acc_Special",
                     "Acc_Agent", "Overall"):
             ctx.metric(key, report.get(key))
-        print(f"[overall] Overall={report.get('Overall')}  "
-              f"Normal={report.get('Acc_Normal')} Special={report.get('Acc_Special')} "
-              f"Agent={report.get('Acc_Agent')}  "
-              f"(n={report.get('n_normal')}/{report.get('n_special')}/{report.get('n_agent')})")
-        print(f"[overall] wrote report -> {state['out_path']}")
+        logger.info("[overall] Overall=%s  Normal=%s Special=%s Agent=%s  "
+                    "(n=%s/%s/%s)",
+                    report.get("Overall"), report.get("Acc_Normal"),
+                    report.get("Acc_Special"), report.get("Acc_Agent"),
+                    report.get("n_normal"), report.get("n_special"),
+                    report.get("n_agent"))
+        logger.info("[overall] wrote report -> %s", state["out_path"])
 
     # --- CLI bridge -------------------------------------------------------------
 

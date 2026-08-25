@@ -1,22 +1,27 @@
-"""Optional stderr progress logging, opt-in via ``AGENTINSTRUCT_VERBOSE``.
+"""AgentInstruct progress lines on stdlib logging (historically opt-in).
 
-The pipeline (orchestrator + three flows) is silent by design: it makes many
-sequential teacher-LLM calls and prints nothing until the runner dumps the
-final JSON dataset. For a long run that looks like a hang. Set
-``AGENTINSTRUCT_VERBOSE`` (env var, or the config's ``verbose`` flag) to emit
-per-seed / per-flow progress to **stderr** so the run shows live activity.
+The pipeline (orchestrator + three flows) makes many sequential teacher-LLM
+calls with no per-stage progress of its own; for a long run that looks like a
+hang. The historical ``--verbose`` / ``AGENTINSTRUCT_VERBOSE`` switch printed
+per-seed / per-flow lines to stderr — those lines now ride stdlib logging so
+the whole framework shares one verbosity knob:
 
-* **stdout is never touched** — the JSON dataset on stdout stays clean and
-  machine-parseable regardless of verbosity.
-* The flag is read at *call* time, so setting the env var after import still
-  takes effect (the log lines fire during ``.run()``).
-* Off by default → no behavior change, no output, no test churn.
+* default: lines fire at ``DEBUG`` (silent at the CLI's default ``INFO``);
+* ``AGENTINSTRUCT_VERBOSE`` (env var, or the config's ``verbose`` flag, which
+  sets it in ``setup``): promoted to ``INFO`` — the historical opt-in;
+* ``toolsynth run agent-instruct --log-level DEBUG`` shows them without the
+  flag.
+
+stdout is never touched, and the flag is read at *call* time, so setting the
+env var after import still takes effect (the lines fire during ``.run()``).
 """
 
+import logging
 import os
-import sys
 
 _TRUE = {"1", "true", "yes", "on"}
+
+_logger = logging.getLogger(__name__)
 
 
 def enabled() -> bool:
@@ -25,6 +30,5 @@ def enabled() -> bool:
 
 
 def log(message: str) -> None:
-    """Print ``message`` to stderr iff verbose; otherwise a no-op."""
-    if enabled():
-        print(message, file=sys.stderr, flush=True)
+    """Emit ``message`` at INFO when verbose, else at DEBUG (see module doc)."""
+    _logger.log(logging.INFO if enabled() else logging.DEBUG, message)

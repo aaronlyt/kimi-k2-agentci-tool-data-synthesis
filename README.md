@@ -57,9 +57,15 @@ export DEEPSEEK_API_KEY=sk-...              # 或 OPENAI_API_KEY
 python -m toolsynth list                    # 已注册方法
 python -m toolsynth config <method> --json  # 查看解析后的配置（检查优先级）
 python -m toolsynth run <method> [flags]    # 端到端运行；各方法 flag 见 --help
+python -m toolsynth run <method> --log-level DEBUG   # 单一 verbosity 旋钮
 ```
 
 生成端点默认 DeepSeek `deepseek-v4-flash`（推理模型，`reasoning_content` 由统一 client 处理）；本地 NLL 打分（ToolACE Eq.1 / k2 H_M）用 `ToolACE/models/Qwen3.5-0.8B` 前向，不走 API。
+
+### 日志（两层，单一旋钮）
+
+- **人读控制台日志**：统一走 stdlib `logging`。`run` 子命令自带 `--log-level {DEBUG,INFO,WARNING,ERROR}`（默认取 `TOOLSYNTH_LOG_LEVEL` 环境变量，否则 INFO），由 CLI 做一次 `basicConfig`——ToolACE 的流水线进度、ACEBench 的 `[construct]/[agent]/...` 阶段行（失败样本 WARNING + DEBUG 级 traceback）、AgentInstruct 的逐 seed 进度（默认 DEBUG，`AGENTINSTRUCT_VERBOSE`/`--verbose` 提升为 INFO，即历史 opt-in 语义）全部经此一个旋钮控制。程序化调用请自行 `logging.basicConfig` 或用 `toolsynth.cli.configure_logging("INFO")`。
+- **机器可读运行日志**：始终开启、不经 verbosity 控制——每次 run 在 `runs/<method>/<id>/debug/stages.jsonl` 记录逐 stage 计时与 `Alg-X` 溯源标签，另有 `ctx.append` 事件流（如 `rollouts.jsonl`）与 `ctx.metric` 指标。
 
 ## 3. 方法入口与旧命令映射
 
