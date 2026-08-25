@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "toolsynth"
 version = "0.1.0"
-description = "Transformers-style unified framework for tool-use data-synthesis method reproductions (Kimi K2 §3.1.1 lineage: SelfInstruct / AgentInstruct / ACEBench / ToolACE / k2-agentic)"
+description = "Unified framework for tool-use data-synthesis method reproductions (Kimi K2 §3.1.1 lineage: SelfInstruct / AgentInstruct / ACEBench / ToolACE / k2-agentic)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

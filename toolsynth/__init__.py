@@ -1,4 +1,4 @@
-"""toolsynth — a transformers-style framework for tool-use data synthesis.
+"""toolsynth — a unified framework for tool-use data synthesis.
 
 Unified abstract base classes + abstract processes (``toolsynth.core``,
 incl. ``BasePipeline``) with one concrete implementation per reproduced
@@ -10,19 +10,14 @@ paper under ``toolsynth.methods``:
 * ``toolace``        — ToolACE (the "grandparent" of Kimi K2's pipeline)
 * ``k2_agentic``     — Kimi K2 §3.1.1, the fusion pipeline
 
-The transformers analogue:
-
-==========================  =============================================
-transformers                toolsynth
-==========================  =============================================
-``PretrainedConfig``        :class:`toolsynth.core.MethodConfig`
-``PreTrainedModel``         :class:`toolsynth.core.BasePipeline`
-``AutoModel.from_pretrained`` :meth:`toolsynth.AutoPipeline.create`
-``Trainer`` state/callbacks :class:`toolsynth.core.RunContext`
-shared backbones            ``toolsynth.llm`` / ``schemas`` / ``generation``
-                            / ``verification`` / ``environment`` / ``evaluation``
-``models/<family>/``        ``toolsynth/methods/<paper>/``
-==========================  =============================================
+Core abstractions: :class:`toolsynth.core.MethodConfig` (per-method
+config; CLI > env > ``config.local.py`` > defaults),
+:class:`toolsynth.core.BasePipeline` / ``BaseStage`` (the abstract
+process template), :meth:`toolsynth.AutoPipeline.create` (the method
+registry), and :class:`toolsynth.core.RunContext` (stage/metric/
+artifact tracking). Shared algorithm components live in
+``toolsynth.llm`` / ``schemas`` / ``generation`` / ``verification`` /
+``environment`` / ``evaluation``.
 """
 
 from __future__ import annotations

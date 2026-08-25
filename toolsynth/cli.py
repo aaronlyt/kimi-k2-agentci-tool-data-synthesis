@@ -66,7 +66,7 @@ def _run_parser(cls: type) -> argparse.ArgumentParser:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="toolsynth",
-        description="Transformers-style framework for tool-use data-synthesis methods",
+        description="Unified framework for tool-use data-synthesis methods",
     )
     parser.add_argument("--version", action="version", version=f"toolsynth {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
