@@ -1,7 +1,6 @@
-"""BaseStage / BasePipeline — the abstract process (``PreTrainedModel`` analogue).
+"""BaseStage / BasePipeline — the abstract process every method executes.
 
-``BasePipeline.run`` is the template method every method executes
-(transformers' ``Trainer.train`` analogue):
+``BasePipeline.run`` is the template method:
 
 1. a :class:`~toolsynth.core.RunContext` is created (run dir, config
    snapshot, ``debug/stages.jsonl`` trace);

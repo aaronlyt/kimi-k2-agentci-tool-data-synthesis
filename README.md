@@ -59,6 +59,25 @@ python -m toolsynth run <method> [flags]    # 端到端运行；各方法 flag �
 python -m toolsynth run <method> --log-level DEBUG   # 单一 verbosity 旋钮
 ```
 
+### 代码调用（Python）
+
+```python
+from toolsynth import AutoPipeline, list_methods
+from toolsynth.cli import configure_logging
+
+print(list_methods())      # ['acebench', 'agent-instruct', 'k2-agentic', ...]
+configure_logging("INFO")  # 程序化调用需自行配置控制台日志（CLI 路径已内置）
+
+# 以全默认配置的 self-instruct 为例；overrides 显式覆盖单个字段
+pipe = AutoPipeline.create("self-instruct", overrides={"target": 181})
+result = pipe.run()        # → RunResult
+result.run_dir             # runs/<method>/<id>/（含 debug/stages.jsonl 追踪）
+result.artifacts           # 落盘产物路径列表（如 machine_tasks.jsonl）
+result.payload             # 方法定义的结构化结果（如生成的语料对象）
+```
+
+`overrides` 是最高优先级的显式参数（与 CLI flag 等价）；不传时按 环境变量 > 根级 `config.local.py` > 方法默认 解析（注意：k2-agentic 有多个论文沉默超参为必填项、无默认值，程序化调用需在 overrides 或 config.local.py 中给全）。也可直接传完整配置：`AutoPipeline.create(name, config=<MethodConfig 实例>)`。离线测试用脚本化的 `toolsynth.llm.fake.FakeLLMClient`（golden 测试即由它驱动，见 §5）。
+
 生成端点默认 DeepSeek `deepseek-v4-flash`（推理模型，`reasoning_content` 由统一 client 处理）；本地 NLL 打分（ToolACE Eq.1 / k2 H_M）用 `ToolACE/models/Qwen3.5-0.8B` 前向，不走 API。
 
 ### 日志（两层，单一旋钮）
@@ -88,7 +107,7 @@ python -m toolsynth run <method> --log-level DEBUG   # 单一 verbosity 旋钮
 | toolace | TSS→SDG（G4 循环）→DLV 级联 | context_tree、diversity、chat_n 投票、local_nll、DLV 规则层（经中性桥接） |
 | k2-agentic | 4 stage 融合 + 混合环境路由 | schemas（规范契约即 k2 版）、world_model、tool_loop 两层循环、规则桥、EA/PA |
 
-## 5. 行为守卫（golden 体系）
+## 5. 测试体系（golden fixture 守卫）
 
 - **golden fixture 守卫**：`tests/golden/` 以脚本化的 FakeLLMClient 驱动每个方法，对拍已提交的 fixture JSON（`tests/golden/*.json`）；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。
 - **全套测试**：`python -m pytest tests/ -q` = core 原语单测 + 各方法单测 + golden。
@@ -98,7 +117,7 @@ python -m toolsynth run <method> --log-level DEBUG   # 单一 verbosity 旋钮
 - 多样性算子选择：均匀非空子集（ToolACE）vs 逐项 50%（k2）→ `strategy` 参数；
 - Eq.1 无定义（响应零 token）：返回 None 跳过样本（ToolACE 规范）vs 0.0（k2）；k2 路径取 None（文档记录）。
 
-## 6. 祖先谱系（不变，详见 `methods/k2_agentic/docs/README.md`）
+## 6. K2 §3.1.1 机制溯源（详见 `methods/k2_agentic/docs/README.md`）
 
 K2 §3.1.1 每个机制溯源：Stage1 工具生成 ← ToolACE TSS + SelfInstruct 去重；Stage2 智能体与任务 ← AgentInstruct 人格 + ToolACE H_M；Stage3 轨迹生成 ← ACEBench 状态模型/user-sim + ToolACE 执行；Stage4 质量过滤 ← ToolACE DLV + SelfInstruct + ACEBench EA/PA。ToolLLM / StableToolBench / ZeroSearch 为纯参考文献（`methods/k2_agentic/docs/refs/`）。
 
