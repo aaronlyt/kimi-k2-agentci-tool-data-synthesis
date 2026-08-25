@@ -1,0 +1,24 @@
+{
+  "skill": "Text Modification",
+  "strategy": "retrieval",
+  "num_seeds": 1,
+  "num_instructions": 2,
+  "instructions": [
+    {
+      "skill": "Text Modification",
+      "category": "Code Switching",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "Rewrite the sentence in passive voice."
+      }
+    },
+    {
+      "skill": "Text Modification",
+      "category": "Code Switching",
+      "payload": {
+        "context": "The quick brown fox jumps over the lazy dog.",
+        "instruction": "Translate the sentence into French."
+      }
+    }
+  ]
+}
