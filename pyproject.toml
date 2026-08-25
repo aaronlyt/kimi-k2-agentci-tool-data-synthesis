@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "toolsynth"
+version = "0.1.0"
+description = "Transformers-style unified framework for tool-use data-synthesis method reproductions (Kimi K2 §3.1.1 lineage: SelfInstruct / AgentInstruct / ACEBench / ToolACE / k2-agentic)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "openai>=1.50",
+    "pydantic>=2.5,<3",
+]
+
+[project.optional-dependencies]
+# Local NLL scoring (ToolACE Eq.1 complexity / k2 StudentModel) — local forward pass, never via API.
+nll = ["torch>=2", "transformers>=4.40"]
+# SelfInstruct Alg-6 ROUGE-L dedup.
+rouge = ["rouge-score"]
+# k2-agentic Alg-6 embedding dedup / coverage (TF-IDF fallback needs only scikit-learn).
+embed = ["scikit-learn>=1.4", "numpy", "sentence-transformers"]
+# SelfInstruct Alg-8 optional fine-tune.
+finetune = ["trl>=0.11", "datasets>=2", "torch>=2", "transformers>=4.40"]
+# k2-agentic hybrid real execution (coding/SWE domains only).
+sandbox = ["kubernetes"]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["toolsynth*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
