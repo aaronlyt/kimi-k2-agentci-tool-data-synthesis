@@ -1,0 +1,50 @@
+[
+  {
+    "id": "machine_7755002745915957766",
+    "instruction": "Write a haiku about autumn.",
+    "instances": [
+      {
+        "input": "a quiet autumn evening",
+        "output": "red leaves drift down"
+      },
+      {
+        "input": "winter's first snow",
+        "output": "white silence falls"
+      }
+    ],
+    "is_classification": false,
+    "instances_input_first": true
+  },
+  {
+    "id": "machine_8804216805989825490",
+    "instruction": "Name three everyday uses for a paperclip.",
+    "instances": [
+      {
+        "input": "a quiet autumn evening",
+        "output": "red leaves drift down"
+      },
+      {
+        "input": "winter's first snow",
+        "output": "white silence falls"
+      }
+    ],
+    "is_classification": false,
+    "instances_input_first": true
+  },
+  {
+    "id": "machine_7273806432420377844",
+    "instruction": "Explain why the sky appears blue at noon.",
+    "instances": [
+      {
+        "input": "a quiet autumn evening",
+        "output": "red leaves drift down"
+      },
+      {
+        "input": "winter's first snow",
+        "output": "white silence falls"
+      }
+    ],
+    "is_classification": false,
+    "instances_input_first": true
+  }
+]
