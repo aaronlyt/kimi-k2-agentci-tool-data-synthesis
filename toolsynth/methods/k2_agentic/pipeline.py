@@ -62,6 +62,7 @@ from .stages import (
     generate_tasks,
     ingest_real_mcp,
     rejection_sample,
+    rejection_sample_with_reason,
     synthesize_tools,
 )
 from .stages.rollout import Environment, generate_trajectory
@@ -374,7 +375,7 @@ class Stage4RejectionSample(_DepsStage):
         corpus: list[Trajectory] = []
         n_rejected = 0
         for traj in state["rollouts"]:
-            accepted = rejection_sample(
+            accepted, reason = rejection_sample_with_reason(
                 traj,
                 deps.judge,
                 tau_process_accuracy=deps.tau_process_accuracy,
@@ -383,10 +384,14 @@ class Stage4RejectionSample(_DepsStage):
             # The historical runner's rollout logging (accepted + rejected)
             # to ``debug/rollouts.jsonl`` — now native via ``ctx.append``.
             ctx.append("rollouts", {**_traj_to_record(traj), "accepted": accepted})
-            if accepted:
-                corpus.append(traj)
-            else:
+            if not accepted:
+                # Separate observability stream: WHICH of the three Alg-13
+                # layers rejected (rollout records keep their historical
+                # shape — the golden fixtures pin it).
+                ctx.append("rejections", reason)
                 n_rejected += 1
+            else:
+                corpus.append(traj)
         state["corpus"] = corpus
         ctx.metric("n_accepted", len(corpus))
         ctx.metric("n_rejected", n_rejected)

@@ -85,6 +85,7 @@ from .rejection_sample import (
     THRESHOLD,
     process_accuracy,
     rejection_sample,
+    rejection_sample_with_reason,
     target_matches,
 )
 
@@ -143,6 +144,7 @@ __all__ = [
     "THRESHOLD",
     "SUB_QUERIES",
     "rejection_sample",
+    "rejection_sample_with_reason",
     "process_accuracy",
     "target_matches",
 ]

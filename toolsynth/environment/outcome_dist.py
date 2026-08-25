@@ -144,6 +144,16 @@ def sample_outcome(
     generator = rng if rng is not None else np.random.default_rng()
     tags = list(dist.keys())
     probs = np.asarray([dist[t] for t in tags], dtype=np.float64)
+    # ``dist`` may arrive straight from an LLM (WorldModelSimulator step 5),
+    # whose JSON is not guaranteed to be a valid probability vector: clip
+    # negative / non-finite entries and renormalize, falling back to uniform
+    # when nothing survives, so one malformed draw cannot kill the rollout.
+    probs = np.where(np.isfinite(probs) & (probs > 0.0), probs, 0.0)
+    total = float(probs.sum())
+    if total <= 0.0:
+        probs = np.full(len(tags), 1.0 / len(tags)) if tags else probs
+    else:
+        probs = probs / total
     # ``numpy.random.choice`` over the tag list with the probability vector
     # (plan §2 line 336: "numpy.random.choice([SUCCESS, PARTIAL, EDGE],
     # p=[...]) using the returned probability vector").

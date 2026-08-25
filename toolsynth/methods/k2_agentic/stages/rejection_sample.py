@@ -89,6 +89,51 @@ SUB_QUERIES: tuple[str, ...] = (
 # =====================================================================
 
 
+def rejection_sample_with_reason(
+    traj: Trajectory,
+    judge: AnyJudge,
+    *,
+    tau_process_accuracy: float,
+    n_votes: int = N_VOTES,
+    threshold: int = THRESHOLD,
+    repo_indexed: Optional[Mapping[str, ToolSpec]] = None,
+) -> "tuple[bool, dict]":
+    """:func:`rejection_sample` plus the accepting/rejecting layer, for the
+    ``debug/rejections.jsonl`` observability stream (Alg-13 has three
+    reject points; a rejected rollout record otherwise says nothing about
+    which one fired)."""
+    # (a) RULE LAYER — early False (reconstruction §4 line 389).
+    if not _bridge_rule_layer(traj, repo_indexed):
+        return False, {"layer": "rule", "detail": "DLV rule layer failed (R1-R4 via rule_bridge)"}
+    # (b) MODEL LAYER — decomposed sub-queries, each a ≥threshold/n_votes
+    # majority (reconstruction §4 lines 391–396).
+    if not _model_layer(traj, judge, n_votes=n_votes, threshold=threshold):
+        return False, {
+            "layer": "model",
+            "detail": f"a sub-query failed its {threshold}/{n_votes} vote majority",
+        }
+    # (c) STATE / PROCESS — ACEBench EA + PA (reconstruction §4 lines
+    # 397–399).
+    success_criteria = traj.task.rubric.success_criteria
+    for i, target in enumerate(success_criteria):
+        if not target_matches(traj.final_state, target):
+            return False, {
+                "layer": "ea",
+                "detail": f"success_criteria[{i}] not matched by the final state",
+            }
+    expected_tool_use = traj.task.rubric.expected_tool_use
+    if not expected_tool_use:
+        # No process constraint — PA gate vacuously passes (plan §2 line 601).
+        return True, {"layer": None, "detail": "accepted (no process constraint)"}
+    pa = process_accuracy(traj, expected_tool_use)
+    if pa >= tau_process_accuracy:
+        return True, {"layer": None, "detail": f"accepted (PA={pa:.3f} >= tau)"}
+    return False, {
+        "layer": "pa",
+        "detail": f"PA={pa:.3f} < tau={tau_process_accuracy}",
+    }
+
+
 def rejection_sample(
     traj: Trajectory,
     judge: AnyJudge,
@@ -145,26 +190,14 @@ def rejection_sample(
       False=FAIL}``; exactly ``threshold`` of ``n_votes`` (i.e. 4 of 8)
       counts as PASS per the doc's "≥4-of-8 majority".
     """
-    # (a) RULE LAYER — early False (reconstruction §4 line 389).
-    if not _bridge_rule_layer(traj, repo_indexed):
-        return False
-
-    # (b) MODEL LAYER — decomposed sub-queries, each a ≥threshold/n_votes
-    # majority (reconstruction §4 lines 391–396).
-    if not _model_layer(traj, judge, n_votes=n_votes, threshold=threshold):
-        return False
-
-    # (c) STATE / PROCESS — ACEBench EA + PA (reconstruction §4 lines
-    # 397–399).
-    success_criteria = traj.task.rubric.success_criteria
-    for target in success_criteria:
-        if not target_matches(traj.final_state, target):
-            return False
-    expected_tool_use = traj.task.rubric.expected_tool_use
-    if not expected_tool_use:
-        # No process constraint — PA gate vacuously passes (plan §2 line 601).
-        return True
-    return process_accuracy(traj, expected_tool_use) >= tau_process_accuracy
+    return rejection_sample_with_reason(
+        traj,
+        judge,
+        tau_process_accuracy=tau_process_accuracy,
+        n_votes=n_votes,
+        threshold=threshold,
+        repo_indexed=repo_indexed,
+    )[0]
 
 
 def _model_layer(

@@ -291,6 +291,37 @@ def test_sample_outcome_seeded_deterministic() -> None:
     assert abs(draws.count(EDGE_TAG) / 2000 - 0.12) < 0.03
 
 
+def test_sample_outcome_sanitizes_llm_malformed_distributions() -> None:
+    # A WorldModelSimulator step-5 dist comes straight from the LLM and may
+    # be negative / non-finite / unnormalized; sampling must never raise and
+    # must stay a valid tag (clip+renormalize, uniform on all-degenerate).
+    bad = {
+        SUCCESS_TAG: 0.5,
+        PARTIAL_TAG: -0.2,   # negative mass
+        EDGE_TAG: 0.9,       # unnormalized total 1.4
+    }
+    draws = [sample_outcome(bad, rng=np.random.default_rng(7)) for _ in range(200)]
+    assert set(draws) <= OUTCOME_TAGS
+    # Negative tag never wins; renormalized 0.5/1.4 ≈ 0.357 vs 0.9/1.4 ≈ 0.643.
+    assert draws.count(PARTIAL_TAG) == 0
+
+    nonfinite = {SUCCESS_TAG: float("nan"), PARTIAL_TAG: float("inf"), EDGE_TAG: 1.0}
+    draws = [sample_outcome(nonfinite, rng=np.random.default_rng(7)) for _ in range(10)]
+    assert set(draws) <= OUTCOME_TAGS
+
+    degenerate = {SUCCESS_TAG: 0.0, PARTIAL_TAG: -1.0, EDGE_TAG: float("nan")}
+    rng = np.random.default_rng(7)
+    draws = [sample_outcome(degenerate, rng=rng) for _ in range(30)]
+    # Uniform fallback over the tags.
+    assert set(draws) == OUTCOME_TAGS
+
+    # Well-formed distributions are unchanged by the sanitize path.
+    good = outcome_dist(10)
+    a = [sample_outcome(good, rng=np.random.default_rng(3)) for _ in range(50)]
+    b = [sample_outcome(good, rng=np.random.default_rng(3)) for _ in range(50)]
+    assert a == b
+
+
 def test_outcome_tagging_success_forced() -> None:
     fake = FakeLLMClient([
         {"match": DEBIT_MATCH, "content": DEBIT_RESPONSE},
