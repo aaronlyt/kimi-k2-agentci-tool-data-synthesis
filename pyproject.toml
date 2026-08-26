@@ -5,10 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "toolsynth"
 version = "0.1.0"
-description = "Unified framework for tool-use data-synthesis method reproductions (Kimi K2 §3.1.1 lineage: SelfInstruct / AgentInstruct / ACEBench / ToolACE / k2-agentic)"
+description = "Unified framework for tool-use data-synthesis method reproductions (Kimi K2 §3.1.1 lineage + Kimi K3 §4.2.2 KG-guided synthesis)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx>=0.27",
+    "numpy>=1.26,<3",
     "openai>=1.50",
     "pydantic>=2.5,<3",
 ]

@@ -7,12 +7,13 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Methods](https://img.shields.io/badge/methods%20reproduced-5-brightgreen)
+![Methods](https://img.shields.io/badge/methods%20reproduced-6-brightgreen)
 ![API](https://img.shields.io/badge/LLM%20backend-OpenAI--compatible-orange)
 
-Reproduces the **Kimi K2 agentic tool-use data-synthesis pipeline** and the
-four methods it builds on — Self-Instruct, AgentInstruct, ACEBench and
-ToolACE — on one set of core abstractions: each paper is a
+Reproduces **six tool-use / task data-synthesis methods** — the **Kimi K2
+agentic pipeline**, the four methods it builds on (**Self-Instruct,
+AgentInstruct, ACEBench, ToolACE**), and the **Kimi K3 §4.2.2 KG-guided task
+synthesis** — on one set of core abstractions: each paper is a
 self-contained package over shared LLM / schema / generation /
 verification / evaluation / environment components, and behavior is pinned
 by golden tests.
@@ -23,7 +24,7 @@ by golden tests.
 
 ## Highlights
 
-- **5 papers, one framework** — every method lives in `toolsynth/methods/<paper>/` with its own config, pipeline, prompts and paper docs; the algorithmic machinery is shared, not duplicated.
+- **6 papers, one framework** — every method lives in `toolsynth/methods/<paper>/` with its own config, pipeline, prompts and paper docs; the algorithmic machinery is shared, not duplicated.
 - **Extensible by design** — adding a paper means one `MethodConfig` subclass + one `BasePipeline` subclass (plus its stages) and a single `@register_method`; the rest of the framework needs zero changes.
 - **One LLM client for everything** — a single OpenAI-compatible client with retry/backoff, n-sampling fallback, JSON self-repair and reasoning-model handling; a scripted `FakeLLMClient` drives all offline tests.
 - **Unified run tracing & logging** — every run records per-stage timing and `Alg-X` provenance tags to `debug/stages.jsonl`; console verbosity is one `--log-level` knob.
@@ -38,6 +39,7 @@ by golden tests.
 | `acebench` | [ACEBench (arXiv 2501.12851)](https://arxiv.org/abs/2501.12851) | single pipeline, five modes (construct / special / agent / grade / overall) |
 | `toolace` | [ToolACE (arXiv 2409.00920)](https://arxiv.org/abs/2409.00920) | TSS → SDG (G4 loop) → DLV cascade |
 | `k2-agentic` | [Kimi K2 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4-stage fusion pipeline, hybrid environment routing |
+| `k3-kg` | Kimi K3 §4.2.2 (KG-guided task synthesis) | Phase A concept-DAG build (background thread) + Phase B–F sample → retrieve → synthesize → gate loop |
 
 Each method ships its paper and implementation notes under `toolsynth/methods/<method>/docs/`.
 The exact on-disk data formats of all artifacts (with a training-oriented comparison across methods) are documented in [docs/data-formats.md](docs/data-formats.md).
@@ -46,7 +48,7 @@ The exact on-disk data formats of all artifacts (with a training-oriented compar
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install -e .        # deps: openai>=1.50, pydantic>=2.5
+pip install -e .        # deps: openai>=1.50, pydantic>=2.5, httpx>=0.27, numpy>=1.26
 ```
 
 API keys are never hardcoded — read from the environment:
@@ -97,6 +99,7 @@ result.payload             # method-defined structured result
 | acebench | `python -m toolsynth run acebench --mode {construct\|special\|agent\|grade\|overall} ...` |
 | toolace | `python -m toolsynth run toolace --raw-docs <json> --target-api-count N --n-dialogs K --out ...`, or `--api-pool <json>` to inject a prepared API pool and skip TSS (`TOOLACE_*` env overrides supported) |
 | k2-agentic | `python -m toolsynth run k2-agentic --seed <seed.json> --targets N --agents 1 --max-turns T ...` (smoke switches: `--smoke-targets-real`, `--embed-backend`) |
+| k3-kg | `python -m toolsynth run k3-kg --n-tasks N --sequential --store ./kg_store --out runs/k3-kg/tasks.jsonl` (needs `EMBED_MODEL` + `SEARCH_BACKEND` in `config.local.py`; chat endpoint rides the default `LLMSettings` block) |
 
 ## Configuration
 
@@ -107,6 +110,7 @@ Precedence: **CLI flags / `overrides` > environment variables > root
 - `config.local.py` (gitignored): an `UPPERCASE = ...` key binds the same-named config field (e.g. `QWEN_STUDENT_PATH`).
 - `python -m toolsynth config <method> --json` prints the fully resolved config.
 - Note: `k2-agentic` has several paper-silent hyperparameters that are **required with no defaults** — supply them via CLI / overrides / `config.local.py`.
+- Note: `k3-kg` retrieves from the real web — set `SEARCH_BACKEND` (a JSON web-search backend descriptor) and `EMBED_MODEL` (optionally `EMBED_BASE_URL` / `EMBED_API_KEY` for a separate embedding endpoint) in `config.local.py`.
 
 ## Architecture
 
@@ -114,7 +118,7 @@ Precedence: **CLI flags / `overrides` > environment variables > root
 flowchart TD
     CLI["python -m toolsynth — CLI"]
     CORE["core — AutoPipeline registry · BasePipeline/BaseStage · MethodConfig · RunContext"]
-    METHODS["methods/ — one package per paper: self_instruct · agent_instruct · acebench · toolace · k2_agentic"]
+    METHODS["methods/ — one package per paper: self_instruct · agent_instruct · acebench · toolace · k2_agentic · k3_kg"]
     SHARED["llm · schemas · generation · verification · evaluation · environment"]
 
     CLI --> CORE
@@ -136,8 +140,9 @@ toolsynth/
 ├── core/           # config (MethodConfig/LLMSettings), registry (AutoPipeline),
 │                   #   RunContext, io, BasePipeline/BaseStage
 ├── llm/            # the single OpenAI-compatible client (retry/backoff +
-│                   #   n-sampling fallback + JSON self-repair), FakeLLMClient,
-│                   #   local NLL scoring (Eq. 1 reference implementation)
+│                   #   n-sampling fallback + JSON self-repair), embeddings
+│                   #   (OpenAICompatEmbedder, separate-endpoint capable),
+│                   #   FakeLLMClient, local NLL scoring (Eq. 1 reference)
 ├── schemas/        # canonical pydantic contracts (ToolSpec/State/Obs/Rubric/Trajectory/...)
 │                   #   + ApiDef format adapters (ToolACE bidirectional / ACEBench / AgentInstruct)
 ├── generation/     # unified tool-call loop, user-simulator finish-token protocol,
@@ -161,7 +166,7 @@ Two layers, one knob:
 
 ## Testing
 
-- **Golden tests** — `tests/golden/` drives every method with a scripted `FakeLLMClient` and compares outputs against committed fixture JSON (`tests/golden/*.json`); cross-process nondeterministic fields (e.g. hash ids) are masked explicitly, and k2-agentic rollouts compare with zero masking.
+- **Golden tests** — `tests/golden/` drives every method with a scripted `FakeLLMClient` and compares outputs against committed fixture JSON (`tests/golden/*.json`); cross-process nondeterministic fields (e.g. hash ids) are masked explicitly, and k2-agentic rollouts compare with zero masking. `k3-kg` has its own FakeOps golden (`tests/k3_kg/fixtures/tasks.jsonl`, byte-exact).
 - **Full suite** — `python -m pytest tests/ -q` = core-primitive unit tests + per-method unit tests + golden tests.
 
 Known semantic divergences between methods are parameterized explicitly, never silently merged:
@@ -180,17 +185,22 @@ The Kimi K2 pipeline builds on the four methods above — every mechanism is tra
 - Stage 3 trajectory generation ← ACEBench state model / user-sim + ToolACE execution
 - Stage 4 quality filtering ← ToolACE DLV + Self-Instruct + ACEBench EA/PA
 
+Kimi K3 (§4.2.2) is a separate lineage: a self-evolving hierarchical concept
+DAG guides retrieval-grounded task synthesis (Knowledge QA / Coding / Vision),
+borrowing WebSailor / WebShaper mechanisms — reconstruction with provenance
+tags in `toolsynth/methods/k3_kg/docs/`.
+
 ## Scope & fidelity notes
 
 - **Method-only reproduction** — no training, no benchmark numbers; "runs" means the mechanisms and wiring are correct, not paper-scale data or quality metrics.
-- **Real-endpoint validated** — self-instruct, toolace and k2-agentic ran end-to-end against a real DeepSeek endpoint (`deepseek-v4-flash`, small budget, Aug 2026); ACEBench is covered by fake-client unit tests.
+- **Real-endpoint validated** — self-instruct, toolace and k2-agentic ran end-to-end against a real DeepSeek endpoint (`deepseek-v4-flash`, small budget, Aug 2026); ACEBench is covered by fake-client unit tests; k3-kg by its FakeOps golden (its standalone predecessor ran against real DeepSeek + local-Ollama embedding + SerpApi search endpoints).
 - Agent prompts in ToolACE / k2 / ACEBench are largely rebuilt from prose (`[INFERRED]`), not verbatim restorations; paper-silent hyperparameters are `[UNRESOLVED]` and required — no invented defaults.
 - `requirements.txt` is a frozen snapshot of the shared venv; `pyproject.toml` is authoritative (optional groups: `nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`).
 
 ## Roadmap
 
-- [ ] **Kimi K3 integration** — add the next-generation K3 agentic data-synthesis pipeline as a new `methods/k3_agentic/` package (one `MethodConfig` + one `BasePipeline` + `@register_method`), reusing the shared components as-is.
-- [ ] **Unified data format** — one canonical export for all five methods' artifacts (OpenAI-messages wire shape as the baseline: `tool_calls` with ids, `tool` turns paired by `tool_call_id`), plus tool-call serialization for the k2 corpus via an additive sidecar stream (historical record shapes stay pinned by golden tests). Current format families and gaps: [docs/data-formats.md](docs/data-formats.md).
+- [x] **Kimi K3 integration** — `methods/k3_kg/` (registered `k3-kg`): Phase A concept-DAG build + Phase B–F loop migrated verbatim from the standalone reproduction, with a new shared `llm/embedder.py` primitive (separate-endpoint capable) and an additive trace hook; pinned by a FakeOps golden test.
+- [ ] **Unified data format** — one canonical export for all methods' artifacts (OpenAI-messages wire shape as the baseline: `tool_calls` with ids, `tool` turns paired by `tool_call_id`), plus tool-call serialization for the k2 corpus via an additive sidecar stream (historical record shapes stay pinned by golden tests). Current format families and gaps: [docs/data-formats.md](docs/data-formats.md).
 
 ## References
 
@@ -201,3 +211,4 @@ The Kimi K2 pipeline builds on the four methods above — every mechanism is tra
 | ACEBench: Who Wins the Match Point in Tool Usage? | [arXiv 2501.12851](https://arxiv.org/abs/2501.12851) |
 | ToolACE: Winning the Points of LLM Function Calling | [arXiv 2409.00920](https://arxiv.org/abs/2409.00920) |
 | Kimi K2: Open Agentic Intelligence | [arXiv 2507.20534](https://arxiv.org/abs/2507.20534) |
+| Kimi K3 §4.2.2: KG-guided task synthesis | reconstruction notes in [`toolsynth/methods/k3_kg/docs/`](toolsynth/methods/k3_kg/docs/) |

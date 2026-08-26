@@ -1,5 +1,13 @@
 # Kimi K3 §4.2.2 —— 知识图谱引导的任务合成
 
+> **集成说明**：本方法已并入 toolsynth 框架（注册名 `k3-kg`，包 `toolsynth/methods/k3_kg/`）。
+> 新入口：`python -m toolsynth run k3-kg --n-tasks N --sequential --store ./kg_store --out runs/k3-kg/tasks.jsonl`，
+> 或 `AutoPipeline.create("k3-kg", overrides={...})`。配置经框架统一解析（根级 `config.local.py`
+> 的 UPPERCASE 键 → `TOOLSYNTH__<FIELD>` 环境变量 → CLI flag）；chat 端点走 `LLMSettings` 块
+> （`DEFAULT_API_KEY`/`DEFAULT_BASE_URL`/`DEFAULT_MODEL`），embedding 与检索后端仍用
+> `EMBED_MODEL`/`EMBED_BASE_URL`/`SEARCH_BACKEND` 键。下文中的 `python -m src.main ...` 与
+> kimi-k3 本地 `config.local.py` 用法是**历史（独立仓库）形态**，算法描述与溯源仍然有效。
+
 本项目用 Python 复现 Kimi K3 §4.2.2 提出的**信息驱动、以知识图谱为核心的任务合成流水线**：
 
 > 维护一个自演化的**分层概念 DAG（有向无环图）** → 按目标分布采样节点（可选地联合采样相关节点）→ 用「节点关键词 + 祖先上下文」检索**真实网页素材** → 由智能体合成**多种任务类型**（知识 / 编程 / 视觉），每个实例只选一种类型 → 通过质量 / 可验证性闸门过滤。

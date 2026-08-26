@@ -1,6 +1,6 @@
 # toolsynth 数据格式说明（Data Formats）
 
-> 本文档说明 5 个方法产物的**确切数据格式**，并从训练使用视角（SFT / RL、混训兼容性）做对照。
+> 本文档说明 6 个方法产物的**确切数据格式**，并从训练使用视角（SFT / RL、混训兼容性）做对照。
 > 格式事实以 `tests/golden/` fixture 与各方法 `emit` 序列化代码为准（引用处标注文件位置）；真实端点产物（`runs/`）与 fixture 逐字段一致。
 >
 > 类型术语（SFT-Turn / SFT-Trajectory / RL-Turn / RL-Trajectory）沿用社区为方便比较而采用的工作分类，**不是官方标准**；判断数据类型以是否包含工具 Observation、环境状态和多步交互为准（归纳参考：[知乎讨论](https://www.zhihu.com/question/1987238915518795812/answer/2066648674344739336)）。
@@ -14,7 +14,7 @@
 | RL-Turn | 模型在静态任务上采样单轮输出，由规则或 Verifier 评分 | 不要求有状态环境，但需在线采样与可靠 Reward |
 | RL-Trajectory | 模型在 rollout 中与环境多步交互 | 依赖可调用环境、状态转移、终止条件与轨迹 Reward |
 
-**本仓库 5 个方法全部产出静态示范数据**（可直接服务 SFT；无 preference/RL 数据）。但注意两点：toolace 与 k2 的产物是**验证器筛选后**的子集（拒绝采样语义，`dialog_type`/`accepted` 标志即筛选痕迹）；k2 的 rollout 在生成期于 WorldModelSimulator / RealSandbox 中真实交互（RL-Trajectory 的环境侧），落盘形态仍是静态轨迹。
+**本仓库 6 个方法全部产出静态示范数据**（可直接服务 SFT；无 preference/RL 数据）。但注意三点：toolace 与 k2 的产物是**验证器筛选后**的子集（拒绝采样语义，`dialog_type`/`accepted` 标志即筛选痕迹）；k2 的 rollout 在生成期于 WorldModelSimulator / RealSandbox 中真实交互（RL-Trajectory 的环境侧），落盘形态仍是静态轨迹；k3-kg 的产物是**通过质量闸门的任务对象**（带可验证答案 / 可执行测试），Phase-F 丢弃的 `RejectedTask` 不落盘。
 
 ## 2. 产物总览
 
@@ -25,6 +25,7 @@
 | acebench | SFT-Turn / Trajectory + 评测 | `construct/special/agent/grade .jsonl`、`overall.json` | OpenAI `tool_calls`（但 `tool` 轮**缺** `tool_call_id`）；gold 答案为管道文本 | 单轮（含 `single_turn_parallel` 并行）/ 多轮（switch/adjust）/ agent 多步（`multi_turn`/`multi_step`）；双语 en/zh | special 记录内 `_quality`（规则门 + 3 judge 多数）；agent 记录内 EA/PA |
 | toolace | SFT-Turn / Trajectory | `toolace_dataset.jsonl`（JSONL） | 自定义 `{api_name, arguments}` + `tool_responses`（非 OpenAI wire） | `dialog_type ∈ {single, parallel, dependent, non_tool_use}`；目标 8 轮 | `guidance`（Eq.1 NLL loss + 区间标志） |
 | k2-agentic | SFT-Trajectory（拒绝采样筛选） | `corpus.jsonl` + `debug/rollouts.jsonl`、`debug/rejections.jsonl` | **仅 `{role, content}`**——工具调用/观察不落盘 | 多轮 + 内层工具步（`max_tool_steps`） | rollouts 带 `accepted` 标志；rejections 带分层拒绝原因 |
+| k3-kg | SFT-Turn（无对话，可验证任务对象） | `tasks.jsonl`（JSONL，`task_kind` 判别） | —— 无对话（Coding 任务的 `tests` 是可执行验证器） | 每实例一种任务类型（QATask / CodingTask / VisualReasoningTask） | 无（RejectedTask 在闸门处丢弃，不落盘） |
 
 序列化均为原子写（`toolsynth/core/io.py`）；除 agent-instruct 为单个 pretty JSON 外，其余为 JSONL。
 
@@ -149,6 +150,26 @@ rollout/corpus 记录（`_traj_to_record`，历史 runner 形态、golden fixtur
 
 **训练视角（重要缺口）**：内存中的 `Message` 本携带 `tool_calls`（`{id, tool, args}`）、`tool_call_id`、`tool_obs`，但 `_traj_to_record` 序列化时**全部丢弃**——corpus 文件中工具调用与观察不可恢复。若要用于 tool-call SFT，需扩展 emit（新增旁路流或字段；受 golden fixture 约束，应以新增而非修改的方式落盘）。`final_state` + rubric `success_criteria` 保留了 EA 可验证性，适合作为轨迹级 reward 校准或过滤依据；`rejections.jsonl` 的分层原因可用于诊断与负样本分析（注意被拒样本不等于"错误答案"，多数是未达成 rubric 终态）。
 
+### 3.6 k3-kg — `tasks.jsonl`（task_kind 判别）
+
+每行一个通过 Phase-F 四谓词闸门的任务（`K3KGPipeline.emit` 的 `_serialize_task`，`methods/k3_kg/pipeline.py`）：pydantic `model_dump()` + `task_kind` 判别字段（历史 `main.py` 形态逐字保留）。
+
+| `task_kind` | 字段 | 含义 |
+|---|---|---|
+| `QATask` | `question` / `answer` / `evidence` | 混淆后的多跳问题、精确答案、`Material` 证据列表（`url/markdown/summary/type/query/image_urls`，dataclass 序列化为 dict） |
+| `CodingTask` | `spec` / `tests` / `sandbox=true` | `CodingSpec{title, problem_statement, function_signature, ...}` + 可执行 `Test{name, test_code, expected_output}`（verifiable reward） |
+| `VisualReasoningTask` | `images` / `question` / `verifier` | `Image{url}` 列表、多步视觉问题、code-exec verifier（**callable 序列化为函数名字符串，不可逆**） |
+| `RejectedTask` | —— | **不落盘**：闸门丢弃的标记对象，仅存在于流水线内部 |
+
+```json
+{"question": "Which project, whose name starts with a certain letter, ...?",
+ "answer": "Alpha Project",
+ "evidence": [{"url": "...", "summary": "...", "type": "blog", "query": "...", "image_urls": []}],
+ "task_kind": "QATask"}
+```
+
+**训练视角**：不是对话数据——是"任务 + 可验证答案/测试"的实例池。QATask 直接作指令数据（question→answer）；CodingTask 的 `tests` 构成 RL-Turn 式可验证 reward（`sandbox=true`）；VisualReasoningTask 需自接 verifier（落盘仅名字）。与对话语料混训时按独立来源采样。
+
 ## 4. 工具调用表示对照与混训兼容性
 
 | 表示族 | 方法 | 与 OpenAI wire 的差异 | 混训注意事项 |
@@ -157,13 +178,13 @@ rollout/corpus 记录（`_traj_to_record`，历史 runner 形态、golden fixtur
 | OpenAI 变体 | acebench | `tool` 轮缺 `tool_call_id`；gold 为管道文本 | 需补齐 id 配对（或由 `reference.ground_truth` 重建） |
 | 自定义调用对象 | toolace | `{api_name, arguments:dict}` + `tool_responses`，无 id | 需显式转换 name/arguments/配对；`dialog_type` 提供采样分层 |
 | 仅 role/content | k2-agentic | 工具调用/观察不落盘 | 需扩展序列化后才能用于 tool-call 训练 |
-| 无对话 | self-instruct | —— | 作为通用指令数据独立采样 |
+| 无对话 | self-instruct、k3-kg | ——（k3 为任务对象：可验证答案 / 可执行测试） | 作为通用指令 / 可验证任务数据独立采样 |
 
 通用混训要点（对应社区总结的五个差异面）：**角色**（各方法 user/assistant/tool 语义一致，但 system 内容差异大——toolace 的约束声明 vs agent-instruct 的协议声明，混训建议保留原 system）；**工具格式**（上表转换）；**Loss Mask**（工具 Observation 轮一律不计算 loss；gold 管道文本与结构化调用二选一，不可同时作为目标）；**序列长度**（SFT-Turn 短、Trajectory 长，注意打包截断别切断轮次边界）；**采样比例**（toolace 的 `dialog_type`、acebench 的 `single_turn_parallel`/special、self-instruct 的无工具数据天然构成分层维度）。
 
 ## 5. Teacher 与验证流程对照
 
-5 个方法共享同一个 OpenAI 兼容 client（默认 `deepseek-v4-flash`；论文原设定见各方法 docs），差异在验证层级：
+5 个对话方法共享同一个 OpenAI 兼容 client（默认 `deepseek-v4-flash`；论文原设定见各方法 docs）；k3-kg 的 LLM 走方法内 `.parse` 结构化输出 client + 共享 embeddings。差异在验证层级：
 
 | 方法 | 生成（Teacher 角色） | 验证/过滤 | 关键常量 |
 |---|---|---|---|
@@ -172,6 +193,7 @@ rollout/corpus 记录（`_traj_to_record`，历史 runner 形态、golden fixtur
 | acebench | 异步单 client（含 user-sim） | special：规则门 + 3 judge 多数（平票拒绝）；agent：EA/PA | `n_judges=3`；agent `max_turns=8` |
 | toolace | SDG 三 agent（User/Assistant/Tool）+ 复杂度评估器（本地 Qwen NLL） | 助手动作 3 票一致性 → DLV 规则层 R1–R4 → DLV 模型层 3 专家（幻觉/一致性/工具响应）+ 重复检测 → Eq.1 复杂度带 | `N_CONSISTENCY_VOTES=3`；校准分位 0.90/0.10；复杂度带 [0.40, 0.85] |
 | k2-agentic | DeepSeek 8 角色适配器（teacher/user-sim/输出模拟器/judge 等）+ 本地 Qwen student（Alg-9 loss 带） | Alg-13 三层：规则层（DLV R1–R4 桥接）→ 模型层（3 子查询 × 8 票，≥4/8）→ EA 终态精确匹配 + PA ≥ τ | `N_VOTES=8, THRESHOLD=4`；loss 带 `[loss_lower, loss_upper]` |
+| k3-kg | 方法内结构化输出 LLM（chat + `.parse`）+ 共享 Embedder（去重/相关召回）+ 真实网页检索栈（searcher / Jina-Reader fetcher / 摘要器） | Phase F 四谓词闸门：`verifier_valid`（确定性，最先）→ `is_grounded` → `is_solvable` → `is_trivial_or_leaked`（词边界泄漏检查 + LLM judge） | `WEB_SEARCH_TOPK=10`；`RECALL_K=10`；`p_joint=0.4` |
 
 多数投票在三个方法中重复出现（3/3/8 票），语义同源（ToolACE DLV 一致性投票的谱系）；NLL 复杂度带同时服务于 toolace（校准分位）与 k2（固定区间）。
 
@@ -182,6 +204,7 @@ rollout/corpus 记录（`_traj_to_record`，历史 runner 形态、golden fixtur
 | toolace 产物 | ToolACE（HF `Team-ACE/ToolACE`，11,300 条） | **格式不同**：公开集为 `{system, conversations}` 且调用以文本内嵌；本仓库为 `DialogSample` 自定义对象，混用需各自转换 |
 | agent-instruct 产物 | AgentInstruct（HF `THUDM/AgentInstruct`，1,866 条） | 公开集为 ShareGPT + 纯文本 ReAct；本仓库 Tool-Use 载荷为结构化 OpenAI messages |
 | k2-agentic 产物 | 无直接对应公开集（K2 论文未放出 §3.1.1 语料） | 本仓库为独立复现格式 |
+| k3-kg 产物 | 无直接对应公开集（K3 技术报告未放出 §4.2.2 语料） | 本仓库为独立复现格式（task_kind JSONL） |
 | acebench 产物 | ACEBench 评测集（论文发布） | construct/special 与评测集同构，供评测流水线消费 |
 | self-instruct 产物 | Self-Instruct 52k 谱系 | 同为 `{instruction, instances}` 任务池形态 |
 
@@ -190,5 +213,6 @@ rollout/corpus 记录（`_traj_to_record`，历史 runner 形态、golden fixtur
 ## 7. 已知缺口与注意
 
 - **k2 corpus 的 lossy 序列化**是当前最大的训练侧缺口（见 §3.5）——受 golden fixture 约束的历史形态，扩展时以新增旁路流/字段为宜。
+- k3-kg 视觉任务的 `verifier` 是 callable，`tasks.jsonl` 里只留函数名（不可逆）；复训前需按名字重新注册 verifier，或在 emit 侧补一份可序列化的 verifier 规格。
 - 并行调用：toolace 的 `parallel` 型与 acebench 的 `single_turn_parallel` 提供结构性支持；agent-instruct 表示上可容纳但现有 fixture 无实证样本。
 - 本仓库为 method-only 复现：产物格式以论文与历史代码重建为准，含 `[INFERRED]` 标注的环节（详见各方法 `docs/`）；不承诺论文规模的数据量。

@@ -194,16 +194,19 @@ class K3KGPipeline(BasePipeline[list[Task]]):
                     on_event=on_event,
                 )
             except SynthesisStalled as err:
+                # Loud failure (re-raised; the historical CLI exited non-zero
+                # with nothing serialized) — but the stall metrics + summary
+                # land on disk first so the run leaves an audit trail.
                 _logger.warning("k3-kg synthesis stalled: %s", err)
                 ctx.metric("stalled", True)
                 ctx.metric("tasks_accepted", err.tasks_so_far)
+                _record_call_metrics(ctx, self._calls)
+                ctx.finalize([], payload=[])
                 raise
         ctx.metric("tasks_accepted", len(tasks))
         for kind, count in Counter(type(t).__name__ for t in tasks).items():
             ctx.metric(f"tasks_{kind}", count)
-        for key in ("llm_calls", "embed_calls", "search_calls", "fetch_calls",
-                    "summarize_calls"):
-            ctx.metric(key, self._calls[key])
+        _record_call_metrics(ctx, self._calls)
         return ctx.finalize(self.emit(tasks, ctx), payload=tasks)
 
     # --- emit (historical _serialize_task / _write_output) --------------------
@@ -275,6 +278,13 @@ class K3KGPipeline(BasePipeline[list[Task]]):
 # --------------------------------------------------------------------------- #
 # Serialization (historical main.py helpers, verbatim semantics)              #
 # --------------------------------------------------------------------------- #
+
+
+def _record_call_metrics(ctx: RunContext, calls: Counter) -> None:
+    """Persist the counting-proxy totals as run metrics."""
+    for key in ("llm_calls", "embed_calls", "search_calls", "fetch_calls",
+                "summarize_calls"):
+        ctx.metric(key, calls[key])
 
 
 def _json_default(obj: Any) -> Any:

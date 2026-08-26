@@ -7,11 +7,12 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-5-brightgreen)
+![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-6-brightgreen)
 ![API](https://img.shields.io/badge/LLM%20%E5%90%8E%E7%AB%AF-OpenAI%20%E5%85%BC%E5%AE%B9-orange)
 
-在一套统一的核心抽象上复现 **Kimi K2 的 Agentic 工具使用数据合成流水线**
-与 Self-Instruct、AgentInstruct、ACEBench、ToolACE 四个方法：每篇论文是
+在一套统一的核心抽象上复现 **6 个工具使用 / 任务数据合成方法**：**Kimi K2
+Agentic 流水线**、它所构建于其上的 Self-Instruct、AgentInstruct、ACEBench、
+ToolACE 四个方法，以及 **Kimi K3 §4.2.2 的知识图谱引导任务合成**。每篇论文是
 `methods/` 下一个自包含的包，共享 LLM / schema / 生成 / 验证 / 评测 / 环境组件，
 行为由 golden tests 锁定。
 
@@ -21,7 +22,7 @@
 
 ## Highlights
 
-- **5 篇论文、1 个框架** —— 每个方法位于 `toolsynth/methods/<paper>/`，自带 config、pipeline、prompts 与论文文档；算法机制共享实现，不再重复。
+- **6 篇论文、1 个框架** —— 每个方法位于 `toolsynth/methods/<paper>/`，自带 config、pipeline、prompts 与论文文档；算法机制共享实现，不再重复。
 - **面向扩展** —— 新增一篇论文 = 一个 `MethodConfig` 子类 + 一个 `BasePipeline` 子类（及其 stages）+ 一个 `@register_method`，框架其余部分零改动。
 - **全局唯一的 LLM client** —— 单一 OpenAI 兼容 client，内置重试退避、n-sampling 回退、JSON 自纠错与推理模型（`reasoning_content`）处理；脚本化的 `FakeLLMClient` 驱动全部离线测试。
 - **统一的运行追踪与日志** —— 每次 run 将逐 stage 计时与 `Alg-X` 溯源标签写入 `debug/stages.jsonl`；控制台日志只有 `--log-level` 一个旋钮。
@@ -36,6 +37,7 @@
 | `acebench` | [ACEBench (arXiv 2501.12851)](https://arxiv.org/abs/2501.12851) | 单 pipeline 五模式（construct / special / agent / grade / overall） |
 | `toolace` | [ToolACE (arXiv 2409.00920)](https://arxiv.org/abs/2409.00920) | TSS → SDG（G4 循环）→ DLV 级联 |
 | `k2-agentic` | [Kimi K2 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4 stage 融合流水线，混合环境路由 |
+| `k3-kg` | Kimi K3 §4.2.2（知识图谱引导任务合成） | Phase A 概念 DAG 构建（后台线程）+ Phase B–F 采样 → 检索 → 合成 → 闸门循环 |
 
 每个方法的论文原文与实现笔记在 `toolsynth/methods/<method>/docs/`。
 全部产物的确切数据格式说明（含跨方法的训练视角对照）见 [docs/data-formats.md](docs/data-formats.md)。
@@ -44,7 +46,7 @@
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install -e .        # 依赖：openai>=1.50、pydantic>=2.5
+pip install -e .        # 依赖：openai>=1.50、pydantic>=2.5、httpx>=0.27、numpy>=1.26
 ```
 
 密钥从不硬编码，一律读环境变量：
@@ -92,6 +94,7 @@ result.payload             # 方法定义的结构化结果
 | acebench | `python -m toolsynth run acebench --mode {construct\|special\|agent\|grade\|overall} ...` |
 | toolace | `python -m toolsynth run toolace --raw-docs <json> --target-api-count N --n-dialogs K --out ...`，或 `--api-pool <json>` 注入预制 API 池直接跳过 TSS（支持 `TOOLACE_*` 环境覆盖） |
 | k2-agentic | `python -m toolsynth run k2-agentic --seed <seed.json> --targets N --agents 1 --max-turns T ...`（smoke 开关：`--smoke-targets-real`、`--embed-backend`） |
+| k3-kg | `python -m toolsynth run k3-kg --n-tasks N --sequential --store ./kg_store --out runs/k3-kg/tasks.jsonl`（需在 `config.local.py` 配 `EMBED_MODEL` + `SEARCH_BACKEND`；chat 端点走默认 `LLMSettings` 块） |
 
 ## 配置
 
@@ -101,6 +104,7 @@ result.payload             # 方法定义的结构化结果
 - `config.local.py`（gitignored）：`UPPERCASE = ...` 形式的键绑定同名字段（如 `QWEN_STUDENT_PATH`）。
 - `python -m toolsynth config <method> --json` 打印完全解析后的配置。
 - 注意：`k2-agentic` 有多个论文沉默超参为**必填、无默认值**——需经 CLI / overrides / `config.local.py` 提供。
+- 注意：`k3-kg` 从真实网络检索——需在 `config.local.py` 配 `SEARCH_BACKEND`（JSON 网页搜索后端描述）与 `EMBED_MODEL`（embedding 独立端点可选配 `EMBED_BASE_URL` / `EMBED_API_KEY`）。
 
 ## 架构
 
@@ -108,7 +112,7 @@ result.payload             # 方法定义的结构化结果
 flowchart TD
     CLI["python -m toolsynth — CLI"]
     CORE["core — AutoPipeline 注册表 · BasePipeline/BaseStage · MethodConfig · RunContext"]
-    METHODS["methods/ — 每篇论文一个包：self_instruct · agent_instruct · acebench · toolace · k2_agentic"]
+    METHODS["methods/ — 每篇论文一个包：self_instruct · agent_instruct · acebench · toolace · k2_agentic · k3_kg"]
     SHARED["llm · schemas · generation · verification · evaluation · environment"]
 
     CLI --> CORE
@@ -130,7 +134,8 @@ toolsynth/
 ├── core/           # config（MethodConfig/LLMSettings）、registry（AutoPipeline）、
 │                   #   RunContext、io、BasePipeline/BaseStage
 ├── llm/            # 唯一的 OpenAI 兼容 client（重试退避 + n-sampling 回退 +
-│                   #   JSON 自纠错）、FakeLLMClient、本地 NLL 打分（Eq. 1 规范实现）
+│                   #   JSON 自纠错）、embeddings（OpenAICompatEmbedder，
+│                   #   支持独立端点）、FakeLLMClient、本地 NLL 打分（Eq. 1 规范实现）
 ├── schemas/        # 规范 pydantic 契约（ToolSpec/State/Obs/Rubric/Trajectory/...）
 │                   #   + ApiDef 格式适配器（ToolACE 双向 / ACEBench / AgentInstruct）
 ├── generation/     # 统一 tool-call 循环、用户模拟 finish-token 协议、
@@ -153,7 +158,7 @@ toolsynth/
 
 ## 测试
 
-- **golden tests** —— `tests/golden/` 以脚本化的 `FakeLLMClient` 驱动每个方法，与已提交的 fixture JSON（`tests/golden/*.json`）精确比对；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。
+- **golden tests** —— `tests/golden/` 以脚本化的 `FakeLLMClient` 驱动每个方法，与已提交的 fixture JSON（`tests/golden/*.json`）精确比对；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。`k3-kg` 另有 FakeOps golden（`tests/k3_kg/fixtures/tasks.jsonl`，字节级相等）。
 - **全套测试** —— `python -m pytest tests/ -q` = core 原语单测 + 各方法单测 + golden tests。
 
 方法间已知的语义分歧显式参数化，绝不静默合并：
@@ -172,17 +177,21 @@ Kimi K2 流水线构建于上述四个方法之上——每个机制都可溯源
 - Stage 3 轨迹生成 ← ACEBench 状态模型 / user-sim + ToolACE 执行
 - Stage 4 质量过滤 ← ToolACE DLV + Self-Instruct + ACEBench EA/PA
 
+Kimi K3（§4.2.2）是另一条谱系：自演化的分层概念 DAG 引导检索落地的任务合成
+（Knowledge QA / Coding / Vision），借鉴了 WebSailor / WebShaper 的机制——
+带溯源标签的重构见 `toolsynth/methods/k3_kg/docs/`。
+
 ## 范围与保真声明
 
 - **method-only 复现** —— 不含训练、不含 benchmark 数字；"跑通"指机制与接线正确，不承诺论文规模的数据或质量指标。
-- **真实端点验证** —— self-instruct、toolace、k2-agentic 已在真实 DeepSeek 端点（`deepseek-v4-flash`，小预算，2026-08）端到端跑通并校验产物；ACEBench 由 fake-client 单测覆盖。
+- **真实端点验证** —— self-instruct、toolace、k2-agentic 已在真实 DeepSeek 端点（`deepseek-v4-flash`，小预算，2026-08）端到端跑通并校验产物；ACEBench 由 fake-client 单测覆盖；k3-kg 由 FakeOps golden 覆盖（其独立前身曾在 DeepSeek + 本地 Ollama embedding + SerpApi 搜索的真实端点上运行）。
 - ToolACE / k2 / ACEBench 的 agent prompts 多为从论文 prose 重建（`[INFERRED]`），非逐字复原；论文沉默超参一律 `[UNRESOLVED]` 必填、无捏造默认。
 - `requirements.txt` 是共享 venv 的冻结快照；依赖以 `pyproject.toml` 为准（可选组：`nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`）。
 
 ## 规划一览
 
-- [ ] **集成 Kimi K3** —— 以新方法包 `methods/k3_agentic/` 接入下一代 K3 的 Agentic 数据合成流水线（一个 `MethodConfig` + 一个 `BasePipeline` + `@register_method`），共享组件原样复用。
-- [ ] **数据格式统一** —— 为全部 5 个方法的产物提供统一导出格式（以 OpenAI messages wire 形为基准：带 id 的 `tool_calls`、按 `tool_call_id` 配对的 `tool` 轮），并以加法旁路流补齐 k2 语料的工具调用序列化（历史记录形态由 golden tests 锁定、保持不变）。现状的格式族与缺口见 [docs/data-formats.md](docs/data-formats.md)。
+- [x] **集成 Kimi K3** —— `methods/k3_kg/`（注册名 `k3-kg`）：Phase A 概念 DAG 构建 + Phase B–F 循环从独立复现版逐字迁移，新增共享 `llm/embedder.py` 原语（支持独立 embedding 端点）与加法式 trace hook；由 FakeOps golden 测试锁定。
+- [ ] **数据格式统一** —— 为全部方法的产物提供统一导出格式（以 OpenAI messages wire 形为基准：带 id 的 `tool_calls`、按 `tool_call_id` 配对的 `tool` 轮），并以加法旁路流补齐 k2 语料的工具调用序列化（历史记录形态由 golden tests 锁定、保持不变）。现状的格式族与缺口见 [docs/data-formats.md](docs/data-formats.md)。
 
 ## 参考文献
 
@@ -193,3 +202,4 @@ Kimi K2 流水线构建于上述四个方法之上——每个机制都可溯源
 | ACEBench: Who Wins the Match Point in Tool Usage? | [arXiv 2501.12851](https://arxiv.org/abs/2501.12851) |
 | ToolACE: Winning the Points of LLM Function Calling | [arXiv 2409.00920](https://arxiv.org/abs/2409.00920) |
 | Kimi K2: Open Agentic Intelligence | [arXiv 2507.20534](https://arxiv.org/abs/2507.20534) |
+| Kimi K3 §4.2.2：知识图谱引导任务合成 | 重构笔记见 [`toolsynth/methods/k3_kg/docs/`](toolsynth/methods/k3_kg/docs/) |
