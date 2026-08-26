@@ -560,6 +560,7 @@ def build_deepseek_adapters(
     client: BaseLLMClient,
     *,
     teacher_temperature: float = 0.7,
+    role_temperature: Optional[float] = None,
 ) -> dict[str, Any]:
     """Wire the chat-style DeepSeek adapters to one shared client.
 
@@ -569,14 +570,21 @@ def build_deepseek_adapters(
     :class:`~toolsynth.methods.k2_agentic.pipeline.PipelineDeps` field names
     so the caller can splat them in.
     """
+    def _role(adapter_cls: Any) -> Any:
+        # ``role_temperature`` overrides the historical 0.2 default for every
+        # non-teacher chat role (endpoints that pin one temperature).
+        if role_temperature is None:
+            return adapter_cls(client)
+        return adapter_cls(client, temperature=role_temperature)
+
     return {
-        "context_tree_extractor": DeepSeekContextTreeExtractor(client),
-        "tool_spec_synthesizer": DeepSeekToolSpecSynthesizer(client),
-        "prompt_synthesizer": DeepSeekSystemPromptSynthesizer(client),
-        "task_generator": DeepSeekTaskGenerator(client),
-        "user_model": DeepSeekUserSimulator(client),
+        "context_tree_extractor": _role(DeepSeekContextTreeExtractor),
+        "tool_spec_synthesizer": _role(DeepSeekToolSpecSynthesizer),
+        "prompt_synthesizer": _role(DeepSeekSystemPromptSynthesizer),
+        "task_generator": _role(DeepSeekTaskGenerator),
+        "user_model": _role(DeepSeekUserSimulator),
         "teacher_model": DeepSeekTeacher(client, temperature=teacher_temperature),
-        "judge": DeepSeekJudge(client),
+        "judge": _role(DeepSeekJudge),
     }
 
 

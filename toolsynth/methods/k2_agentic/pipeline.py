@@ -486,7 +486,9 @@ class K2AgenticPipeline(BasePipeline[dict]):
         if client is None:
             client = _build_llm_client(config.llm)
         adapters = build_deepseek_adapters(
-            client, teacher_temperature=config.teacher_temperature
+            client,
+            teacher_temperature=config.teacher_temperature,
+            role_temperature=config.role_temperature,
         )
         student = self._injected_student
         if student is None:

@@ -92,6 +92,10 @@ class K2AgenticConfig(MethodConfig):
     # --- adapter / environment knobs (historical defaults preserved) ----------
     #: DeepSeekTeacher temperature (historical ``--teacher-temperature``).
     teacher_temperature: float = 0.7
+    #: Override the six non-teacher chat-role adapter temperatures (historical
+    #: 0.2). Needed for endpoints that pin one temperature (kimi-k2.6 accepts
+    #: only 1); None keeps the historical per-role defaults.
+    role_temperature: Optional[float] = None
     #: Student scorer device (historical ``--device``).
     device: str = "cpu"
     #: Use the real (lazy-``kubernetes``) ``K8sSandbox`` instead of the inert

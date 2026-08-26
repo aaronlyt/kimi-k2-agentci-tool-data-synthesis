@@ -215,14 +215,22 @@ def tsne_coverage_check(
     # t-SNE to 2-D (Fig 9 visualisation). Per the plan §1 scikit-learn
     # usage summary: cosine metric, PCA init, auto learning rate.
     n = len(specs)
-    tsne = TSNE(
-        n_components=2,
-        metric="cosine",
-        init="pca" if n >= 2 else "random",
-        learning_rate="auto",
-        perplexity=min(30.0, max(1.0, (n - 1) / 3.0)),
-    )
-    embedding_2d = tsne.fit_transform(embeddings)
+    if n == 1:
+        # t-SNE requires perplexity < n_samples, unsatisfiable for one spec.
+        # Degenerate to a single cluster at the origin: KMeans with k=1 puts
+        # the lone spec there and the balance band [0.5-r, 0.5+r] covers its
+        # real fraction (0.0 or 1.0) whenever r >= 0.5 — same outcome the
+        # 2-D projection would produce, without the sklearn hard error.
+        embedding_2d = np.zeros((1, 2), dtype=np.float64)
+    else:
+        tsne = TSNE(
+            n_components=2,
+            metric="cosine",
+            init="pca" if n >= 2 else "random",
+            learning_rate="auto",
+            perplexity=min(30.0, max(1.0, (n - 1) / 3.0)),
+        )
+        embedding_2d = tsne.fit_transform(embeddings)
     # KMeans cluster count cannot exceed the sample count.
     k = max(1, min(n_clusters, n))
     kmeans = KMeans(n_clusters=k, n_init=10, random_state=0)
