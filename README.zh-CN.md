@@ -185,7 +185,7 @@ toolsynth/
 | k2-agentic | golden（rollouts 零掩码） | ✅ 真实 DeepSeek |
 | agent-instruct | golden | ⚠️ 部分：Text Modification ✅（`deepseek-v4-flash-0731`）、Tool Use ✅（`deepseek-v4-pro`，含配对 `tool_call_id` 的完整 OpenAI wire 对话，产物在 `runs/real/deepseek_pro_agent_instruct/`，2026-08）；17 个技能仍只接线 3 个 |
 | acebench | 五模式 76 个 fake-client 单测 | ✅ 五模式全部真实运行（2026-08）：construct 跑过两次——有界驱动（`deepseek-v4-flash-0731`；en 过完整质量闸门，zh 一项规则未过）与 **CLI 默认无界树**（`deepseek-v4-pro-0813`，605 次 LLM 调用——默认参数就是这个量级的成本）；special 三种缺陷类型、grade + overall（真实模型输出，Table-2 报告 `Overall=0.387`，产物在 `runs/real/deepseek_acebench/`）；agent 模式任务引用仍为占位（Figure 28 未公开） |
-| k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ⚠️ 部分（2026-08）：真实端点已覆盖 Phase A（`kimi-k3` 建 20 节点概念 DAG + 真实 `kinfra` embedding）与完整 B–F 循环（5 轮迭代：20 次 LLM / 5 次搜索 / 39 次抓取 / 74 次摘要），四谓词闸门正确拒绝全部弱候选、`SynthesisStalled` 按设计触发（`runs/real/k3_ext/run/summary.json`）；开放网络由本地语料服务器替代（本机到 DuckDuckGo/Jina 不通），且**尚无任务通过闸门**——强模型候选落地前额度已耗尽；接受路径产物（`tasks.jsonl`）仍待补 |
+| k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ✅ Knowledge 路径真实端点端到端（2026-08）：Phase A 用 `kimi-k3` + 真实 `kinfra` embedding 建成 20 节点概念 DAG，随后 `glm-5.1` 跑一轮 B–F（12 次 LLM / 2 次搜索 / 16 次抓取 / 32 次摘要），采样节点、检索摘要素材、合成并**通过闸门接受 1 条 QATask**——按 WebSailor 策略混淆的多跳问题、4 篇证据文档、完整 `Alg-4..14` 事件链，产物在 `runs/real/k3_ext/`；stall 路径也单独真实触发过（5 次闸门拒绝 → `SynthesisStalled` 带调用指标）。保留：开放网络由本地语料服务器替代（本机到 DuckDuckGo/Jina 不通），且仅跑了 Knowledge 路径——Coding/Vision 仍只有离线覆盖 |
 
 当前**没有任何测试覆盖**的部分：k3-kg 的 Coding / Vision 两个合成器、Alg-5 去重的四个挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）、并发 Phase-A 模式（golden 用的是 `--sequential`）。这些缺口已列入下方规划一览。
 
@@ -221,7 +221,7 @@ Kimi K3（§4.2.2）是另一条谱系：自演化的分层概念 DAG 引导检�
 ## 规划一览
 
 - [x] **集成 Kimi K3** —— `methods/k3_kg/`（注册名 `k3-kg`）：Phase A 概念 DAG 构建 + Phase B–F 循环从独立复现版逐字迁移，新增共享 `llm/embedder.py` 原语（支持独立 embedding 端点）与加法式 trace hook；由 FakeOps golden 测试锁定。
-- [ ] **补齐测试覆盖缺口** —— `agent-instruct` 与集成版 `k3-kg` 的真实端点验证运行；k3-kg 的 Coding / Vision 合成器、Alg-5 去重挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）与并发 Phase-A 模式的测试覆盖；待真实 Figure-28 任务可得后的 ACEBench 端到端运行。
+- [ ] **补齐测试覆盖缺口** —— k3-kg 的 Coding / Vision 合成器真实端点运行与开放网络运行（已验证的那次用的是本地语料服务器）；k3-kg 的 Alg-5 去重挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）与并发 Phase-A 模式的测试覆盖；agent-instruct 其余 14 个未接线技能的接线与真实运行；待真实 Figure-28 任务可得后的 ACEBench 端到端运行。
 - [ ] **数据格式统一** —— 为全部方法的产物提供统一导出格式（以 OpenAI messages wire 形为基准：带 id 的 `tool_calls`、按 `tool_call_id` 配对的 `tool` 轮），并以加法旁路流补齐 k2 语料的工具调用序列化（历史记录形态由 golden tests 锁定、保持不变）。现状的格式族与缺口见 [docs/data-formats.md](docs/data-formats.md)。
 
 ## 参考文献
