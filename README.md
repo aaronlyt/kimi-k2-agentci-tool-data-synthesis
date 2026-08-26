@@ -191,8 +191,8 @@ Two layers, one knob:
 | self-instruct | golden | ✅ real DeepSeek (`deepseek-v4-flash`, small budget, Aug 2026) |
 | toolace | golden | ✅ real DeepSeek |
 | k2-agentic | golden (rollouts zero-mask) | ✅ real DeepSeek |
-| agent-instruct | golden | ❌ no real-endpoint run yet; 3 of 17 skills wired |
-| acebench | 76 fake-client unit tests across the five modes | ⚠️ partial: construct ✅ real endpoint (`deepseek-v4-flash-0731`, capped tree/pool driver — the CLI defaults cost 500+ LLM calls for the context tree alone; en record passed the full quality gate, zh failed the `accuracy_of_dialogues` rule check; artifact in `runs/real/deepseek_acebench/`, Aug 2026); agent mode ran real too, but its task refs remain placeholders (Figure 28 unpublished) |
+| agent-instruct | golden | ⚠️ partial: Text Modification ✅ real endpoint (`deepseek-v4-flash-0731`: 1 seed → 8 instructions → 58 refinement edits, artifact in `runs/real/deepseek_agent_instruct/`, Aug 2026); still 3 of 17 skills wired |
+| acebench | 76 fake-client unit tests across the five modes | ✅ all five modes ran real (`deepseek-v4-flash-0731`, Aug 2026): construct (capped tree/pool driver — the CLI defaults cost 500+ LLM calls for the context tree alone; en passed the full quality gate, zh failed one rule check), special ×3 defect types, grade + overall with real model-outputs (Table-2 report `Overall=0.387` in `runs/real/deepseek_acebench/`); agent-mode task refs remain placeholders (Figure 28 unpublished) |
 | k3-kg | FakeOps golden — **Knowledge-QA path only** | ❌ integrated method not yet run against real endpoints (its standalone predecessor was: DeepSeek + local-Ollama embedding + SerpApi search) |
 
 Not covered by any test today: k3-kg's Coding / Vision synthesizers, the Alg-5 dedup attach branches (EQUIVALENT / PARENT / CHILD / RELATED), and the concurrent Phase-A mode (golden runs `--sequential`). These gaps are tracked as Roadmap items below.
