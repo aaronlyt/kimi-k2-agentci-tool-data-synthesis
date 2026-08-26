@@ -185,7 +185,7 @@ toolsynth/
 | k2-agentic | golden（rollouts 零掩码） | ✅ 真实 DeepSeek |
 | agent-instruct | golden | ⚠️ 部分：Text Modification ✅（`deepseek-v4-flash-0731`）、Tool Use ✅（`deepseek-v4-pro`，含配对 `tool_call_id` 的完整 OpenAI wire 对话，产物在 `runs/real/deepseek_pro_agent_instruct/`，2026-08）；17 个技能仍只接线 3 个 |
 | acebench | 五模式 76 个 fake-client 单测 | ✅ 五模式全部真实运行（2026-08）：construct 跑过两次——有界驱动（`deepseek-v4-flash-0731`；en 过完整质量闸门，zh 一项规则未过）与 **CLI 默认无界树**（`deepseek-v4-pro-0813`，605 次 LLM 调用——默认参数就是这个量级的成本）；special 三种缺陷类型、grade + overall（真实模型输出，Table-2 报告 `Overall=0.387`，产物在 `runs/real/deepseek_acebench/`）；agent 模式任务引用仍为占位（Figure 28 未公开） |
-| k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ❌ 集成版尚未对真实端点运行（其独立前身跑过：DeepSeek + 本地 Ollama embedding + SerpApi 搜索） |
+| k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ⚠️ 部分（2026-08）：真实端点已覆盖 Phase A（`kimi-k3` 建 20 节点概念 DAG + 真实 `kinfra` embedding）与完整 B–F 循环（5 轮迭代：20 次 LLM / 5 次搜索 / 39 次抓取 / 74 次摘要），四谓词闸门正确拒绝全部弱候选、`SynthesisStalled` 按设计触发（`runs/real/k3_ext/run/summary.json`）；开放网络由本地语料服务器替代（本机到 DuckDuckGo/Jina 不通），且**尚无任务通过闸门**——强模型候选落地前额度已耗尽；接受路径产物（`tasks.jsonl`）仍待补 |
 
 当前**没有任何测试覆盖**的部分：k3-kg 的 Coding / Vision 两个合成器、Alg-5 去重的四个挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）、并发 Phase-A 模式（golden 用的是 `--sequential`）。这些缺口已列入下方规划一览。
 
