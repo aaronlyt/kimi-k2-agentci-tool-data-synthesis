@@ -14,18 +14,25 @@ Distribution-facing decisions are recorded here so they survive outside chat his
 
 - MIT (chosen 2026-08-26); see `LICENSE` and the `license` field in `pyproject.toml`.
 
-## GitHub (manual on the web UI — still pending)
+## GitHub (done 2026-08-26, topics partial)
 
-1. Set the description (repo main page ⚙ / Edit description):
+1. Description — DONE, saved as the text below.
 
    > Unified framework for synthesizing tool-use / function-calling training data — faithful reproductions of ToolACE, ACEBench, AgentInstruct, Self-Instruct, Kimi K2 agentic & K3 KG-guided pipelines
 
-2. Set topics (same ⚙ menu): `function-calling` `tool-use` `data-synthesis`
-   `llm-agents` `agentic` `toolace` `acebench` `kimi-k2` `agent-instruct` `self-instruct`
-   `sft` `post-training`
+2. Topics — PARTIAL: 6 of 13 saved (`acebench`, `data-synthesis`, `function-calling`,
+   `kimi-k2`, `synthetic-data-generation`, `toolace`). Still missing (paste as one
+   comma-separated line; if GitHub rejects one, add them one by one to find the
+   reserved-word culprit — the error never names it):
 
-   `function-calling` is the highest-volume industry synonym (OpenAI's term) and must stay;
-   the research-community equivalents are `tool-use` / `tool-calling`.
+   ```
+   tool-use,llm-agents,agentic,agent-instruct,self-instruct,sft,post-training
+   ```
+
+   The saved 6 already cover the highest-volume search terms
+   (function-calling / data-synthesis / synthetic-data-generation) and three paper
+   names; `tool-use` and `self-instruct` / `agent-instruct` are the most valuable
+   of the missing ones.
 
 ## Distribution model — local install only (decided 2026-08-26)
 
