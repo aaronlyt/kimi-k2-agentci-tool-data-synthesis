@@ -184,7 +184,7 @@ toolsynth/
 | toolace | golden | ✅ 真实 DeepSeek |
 | k2-agentic | golden（rollouts 零掩码） | ✅ 真实 DeepSeek |
 | agent-instruct | golden | ❌ 尚无真实端点运行；17 个技能接线 3 个 |
-| acebench | 五模式 76 个 fake-client 单测 | ❌ 从未端到端；agent 模式任务引用为占位（Figure 28 未公开） |
+| acebench | 五模式 76 个 fake-client 单测 | ⚠️ 部分：construct ✅ 真实端点（`deepseek-v4-flash-0731`，有界树/池驱动——CLI 默认参数仅上下文树就需 500+ 次 LLM 调用；en 记录通过完整质量闸门，zh 未过 `accuracy_of_dialogues` 规则检查；产物在 `runs/real/deepseek_acebench/`，2026-08）；agent 模式也真实跑过，但任务引用仍为占位（Figure 28 未公开） |
 | k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ❌ 集成版尚未对真实端点运行（其独立前身跑过：DeepSeek + 本地 Ollama embedding + SerpApi 搜索） |
 
 当前**没有任何测试覆盖**的部分：k3-kg 的 Coding / Vision 两个合成器、Alg-5 去重的四个挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）、并发 Phase-A 模式（golden 用的是 `--sequential`）。这些缺口已列入下方规划一览。
