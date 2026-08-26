@@ -183,8 +183,8 @@ toolsynth/
 | self-instruct | golden | ✅ 真实 DeepSeek（`deepseek-v4-flash`，小预算，2026-08） |
 | toolace | golden | ✅ 真实 DeepSeek |
 | k2-agentic | golden（rollouts 零掩码） | ✅ 真实 DeepSeek |
-| agent-instruct | golden | ⚠️ 部分：Text Modification ✅ 真实端点（`deepseek-v4-flash-0731`：1 个种子 → 8 条指令 → 58 次 refinement 编辑，产物在 `runs/real/deepseek_agent_instruct/`，2026-08）；17 个技能仍只接线 3 个 |
-| acebench | 五模式 76 个 fake-client 单测 | ✅ 五模式全部真实运行（`deepseek-v4-flash-0731`，2026-08）：construct（有界树/池驱动——CLI 默认参数仅上下文树就需 500+ 次 LLM 调用；en 过完整质量闸门，zh 一项规则未过）、special 三种缺陷类型、grade + overall（真实模型输出，Table-2 报告 `Overall=0.387`，产物在 `runs/real/deepseek_acebench/`）；agent 模式任务引用仍为占位（Figure 28 未公开） |
+| agent-instruct | golden | ⚠️ 部分：Text Modification ✅（`deepseek-v4-flash-0731`）、Tool Use ✅（`deepseek-v4-pro`，含配对 `tool_call_id` 的完整 OpenAI wire 对话，产物在 `runs/real/deepseek_pro_agent_instruct/`，2026-08）；17 个技能仍只接线 3 个 |
+| acebench | 五模式 76 个 fake-client 单测 | ✅ 五模式全部真实运行（2026-08）：construct 跑过两次——有界驱动（`deepseek-v4-flash-0731`；en 过完整质量闸门，zh 一项规则未过）与 **CLI 默认无界树**（`deepseek-v4-pro-0813`，605 次 LLM 调用——默认参数就是这个量级的成本）；special 三种缺陷类型、grade + overall（真实模型输出，Table-2 报告 `Overall=0.387`，产物在 `runs/real/deepseek_acebench/`）；agent 模式任务引用仍为占位（Figure 28 未公开） |
 | k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ❌ 集成版尚未对真实端点运行（其独立前身跑过：DeepSeek + 本地 Ollama embedding + SerpApi 搜索） |
 
 当前**没有任何测试覆盖**的部分：k3-kg 的 Coding / Vision 两个合成器、Alg-5 去重的四个挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）、并发 Phase-A 模式（golden 用的是 `--sequential`）。这些缺口已列入下方规划一览。
