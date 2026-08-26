@@ -112,40 +112,14 @@ Precedence: **CLI flags / `overrides` > environment variables > root
 
 ```mermaid
 flowchart TD
-    CLI["python -m toolsynth · CLI"]
+    CLI["python -m toolsynth — CLI"]
+    CORE["core — AutoPipeline registry · BasePipeline/BaseStage · MethodConfig · RunContext"]
+    METHODS["methods/ — one package per paper: self_instruct · agent_instruct · acebench · toolace · k2_agentic"]
+    SHARED["llm · schemas · generation · verification · evaluation · environment"]
 
-    subgraph CORE["core — kernel"]
-        AP["AutoPipeline — method registry"]
-        BP["BasePipeline / BaseStage — abstract process"]
-        MC["MethodConfig — CLI → env → config.local.py → defaults"]
-        RC["RunContext — stages.jsonl / metrics / artifacts"]
-    end
-
-    subgraph METHODS["methods/ — one package per paper"]
-        direction LR
-        M1["self_instruct"]
-        M2["agent_instruct"]
-        M3["acebench"]
-        M4["toolace"]
-        M5["k2_agentic"]
-    end
-
-    subgraph SHARED["shared algorithm components"]
-        direction LR
-        LLM["llm"]
-        SCH["schemas"]
-        GEN["generation"]
-        VER["verification"]
-        EVAL["evaluation"]
-        ENV["environment"]
-    end
-
-    CLI --> AP
-    AP -- "create(name, overrides)" --> METHODS
-    METHODS -. "implement" .-> BP
-    METHODS -. "configure" .-> MC
-    BP -- "each stage traced by" --> RC
-    METHODS ==>|reuse| SHARED
+    CLI --> CORE
+    CORE -->|"create(name, overrides)"| METHODS
+    METHODS -->|reuse| SHARED
 ```
 
 The kernel (`toolsynth/core`) defines four abstractions:

@@ -106,40 +106,14 @@ result.payload             # 方法定义的结构化结果
 
 ```mermaid
 flowchart TD
-    CLI["python -m toolsynth · CLI"]
+    CLI["python -m toolsynth — CLI"]
+    CORE["core — AutoPipeline 注册表 · BasePipeline/BaseStage · MethodConfig · RunContext"]
+    METHODS["methods/ — 每篇论文一个包：self_instruct · agent_instruct · acebench · toolace · k2_agentic"]
+    SHARED["llm · schemas · generation · verification · evaluation · environment"]
 
-    subgraph CORE["core — 框架内核"]
-        AP["AutoPipeline — 方法注册表"]
-        BP["BasePipeline / BaseStage — 抽象过程"]
-        MC["MethodConfig — 取值优先级 CLI → 环境变量 → config.local.py → 默认"]
-        RC["RunContext — stages.jsonl / 指标 / 产物"]
-    end
-
-    subgraph METHODS["methods/ — 每篇论文一个包"]
-        direction LR
-        M1["self_instruct"]
-        M2["agent_instruct"]
-        M3["acebench"]
-        M4["toolace"]
-        M5["k2_agentic"]
-    end
-
-    subgraph SHARED["共享算法组件"]
-        direction LR
-        LLM["llm"]
-        SCH["schemas"]
-        GEN["generation"]
-        VER["verification"]
-        EVAL["evaluation"]
-        ENV["environment"]
-    end
-
-    CLI --> AP
-    AP -- "create(name, overrides)" --> METHODS
-    METHODS -. "实现" .-> BP
-    METHODS -. "配置" .-> MC
-    BP -- "逐 stage 记录到" --> RC
-    METHODS ==>|复用| SHARED
+    CLI --> CORE
+    CORE -->|"create(name, overrides)"| METHODS
+    METHODS -->|复用| SHARED
 ```
 
 内核 `toolsynth/core` 定义四个抽象：
