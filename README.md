@@ -40,6 +40,7 @@ by golden tests.
 | `k2-agentic` | [Kimi K2 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4-stage fusion pipeline, hybrid environment routing |
 
 Each method ships its paper and implementation notes under `toolsynth/methods/<method>/docs/`.
+The exact on-disk data formats of all artifacts (with a training-oriented comparison across methods) are documented in [docs/data-formats.md](docs/data-formats.md).
 
 ## Installation
 

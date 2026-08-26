@@ -38,6 +38,7 @@
 | `k2-agentic` | [Kimi K2 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4 stage 融合流水线，混合环境路由 |
 
 每个方法的论文原文与实现笔记在 `toolsynth/methods/<method>/docs/`。
+全部产物的确切数据格式说明（含跨方法的训练视角对照）见 [docs/data-formats.md](docs/data-formats.md)。
 
 ## 安装
 
