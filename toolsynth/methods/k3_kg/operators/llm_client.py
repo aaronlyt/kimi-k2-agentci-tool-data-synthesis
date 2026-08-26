@@ -145,6 +145,8 @@ class OpenAILLMClient(LLMClient):
         temperature: Optional[float],
         tools: Optional[list[Any]],
     ) -> BaseModel:
+        import openai
+
         # parse() client-validates ``tools`` and raises TypeError on None
         # (unlike create(), which accepts Optional) — omit unset kwargs.
         kwargs: dict[str, Any] = {}
@@ -152,12 +154,23 @@ class OpenAILLMClient(LLMClient):
             kwargs["temperature"] = temperature
         if tools is not None:
             kwargs["tools"] = tools
-        completion = self._client.chat.completions.parse(
-            model=model_id,
-            messages=messages,
-            response_format=response_format,
-            **kwargs,
-        )
+        try:
+            completion = self._client.chat.completions.parse(
+                model=model_id,
+                messages=messages,
+                response_format=response_format,
+                **kwargs,
+            )
+        except openai.BadRequestError:
+            # Some OpenAI-compatible gateways reject ``json_schema``
+            # (tokenhub deepseek-v4-pro: "Supported formats: json_object") —
+            # mirror the shared client's response_format fallback (ToolACE
+            # precedent): degrade to json_object (schema in the prompt), then
+            # bare JSON, and validate client-side against the Pydantic model.
+            # The fallback returns the already-validated model instance.
+            return self._json_mode_fallback(
+                model_id, messages, response_format, kwargs
+            )
         message = completion.choices[0].message
         # Refusal is checked by truthiness (openai maybe_parse_content semantics,
         # verified via context7): a truthy refusal -> parsed is None.
@@ -173,3 +186,69 @@ class OpenAILLMClient(LLMClient):
                 f"{response_format.__name__}"
             )
         return parsed
+
+    def _json_mode_fallback(
+        self,
+        model_id: str,
+        messages: list[dict[str, Any]],
+        response_format: type[BaseModel],
+        kwargs: dict[str, Any],
+    ) -> Any:
+        """Retry a structured request with weaker response_format modes.
+
+        Tries ``{"type": "json_object"}`` with the Pydantic JSON Schema
+        appended to the messages, then a bare retry; validates the reply with
+        ``model_validate_json`` (after markdown-fence stripping). Raises
+        :class:`StructuredOutputRefusal` when every mode is rejected or the
+        reply does not validate — never a silent fallback.
+        """
+        import json
+
+        import openai
+        from pydantic import ValidationError
+
+        schema = json.dumps(
+            response_format.model_json_schema(), ensure_ascii=False
+        )
+        schema_messages = list(messages) + [
+            {
+                "role": "system",
+                "content": (
+                    "Respond with ONLY a JSON object that validates against "
+                    "this JSON Schema — no markdown fences, no extra text:\n"
+                    f"{schema}"
+                ),
+            }
+        ]
+        completion = None
+        last_error: Optional[BaseException] = None
+        for response_format_dict in ({"type": "json_object"}, None):
+            call_kwargs = dict(kwargs)
+            if response_format_dict is not None:
+                call_kwargs["response_format"] = response_format_dict
+            try:
+                completion = self._client.chat.completions.create(
+                    model=model_id,
+                    messages=schema_messages,
+                    **call_kwargs,
+                )
+                break
+            except openai.BadRequestError as exc:
+                last_error = exc
+        content = ""
+        if completion is not None:
+            content = (completion.choices[0].message.content or "").strip()
+            if content.startswith("```"):
+                content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        if not content:
+            raise StructuredOutputRefusal(
+                f"endpoint rejected every structured-output mode for "
+                f"{response_format.__name__}: {last_error}"
+            )
+        try:
+            return response_format.model_validate_json(content)
+        except ValidationError as exc:
+            raise StructuredOutputRefusal(
+                f"json-mode reply failed {response_format.__name__} "
+                f"validation: {exc}"
+            ) from exc
