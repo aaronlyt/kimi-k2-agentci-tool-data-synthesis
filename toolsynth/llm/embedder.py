@@ -66,13 +66,18 @@ class OpenAICompatEmbedder:
         """Embed a single string -> one vector, or a batch -> list of vectors.
 
         Batch results are sorted by their ``index`` field so order matches the
-        input regardless of how the API returns them.
+        input regardless of how the API returns them. ``encoding_format`` is
+        pinned to ``"float"``: the openai SDK silently sends ``base64`` when
+        unset, which strict OpenAI-compatible gateways reject (tokenhub:
+        "encoding_format only supports float") — and float is the API default.
         """
         if isinstance(text, str):
-            response = self._client.embeddings.create(model=self._model, input=text)
+            response = self._client.embeddings.create(
+                model=self._model, input=text, encoding_format="float")
             return list(response.data[0].embedding)
         inputs = list(text)
-        response = self._client.embeddings.create(model=self._model, input=inputs)
+        response = self._client.embeddings.create(
+            model=self._model, input=inputs, encoding_format="float")
         ordered = sorted(response.data, key=lambda item: item.index)
         return [list(item.embedding) for item in ordered]
 

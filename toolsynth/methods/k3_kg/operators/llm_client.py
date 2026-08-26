@@ -145,12 +145,18 @@ class OpenAILLMClient(LLMClient):
         temperature: Optional[float],
         tools: Optional[list[Any]],
     ) -> BaseModel:
+        # parse() client-validates ``tools`` and raises TypeError on None
+        # (unlike create(), which accepts Optional) — omit unset kwargs.
+        kwargs: dict[str, Any] = {}
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        if tools is not None:
+            kwargs["tools"] = tools
         completion = self._client.chat.completions.parse(
             model=model_id,
             messages=messages,
             response_format=response_format,
-            temperature=temperature,
-            tools=tools,
+            **kwargs,
         )
         message = completion.choices[0].message
         # Refusal is checked by truthiness (openai maybe_parse_content semantics,

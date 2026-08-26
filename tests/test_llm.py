@@ -241,8 +241,10 @@ def test_openai_compat_embedder_single_and_batch():
     embedder = OpenAICompatEmbedder("emb-model", client=transport)
     assert embedder.embed("one text") == [0.1, 0.2]
     assert embedder.embed(["a", "b"]) == [[0.1, 0.2], [0.3, 0.4]]
-    assert transport.calls[0] == {"model": "emb-model", "input": "one text"}
-    assert transport.calls[1] == {"model": "emb-model", "input": ["a", "b"]}
+    assert transport.calls[0] == {"model": "emb-model", "input": "one text",
+                                   "encoding_format": "float"}
+    assert transport.calls[1] == {"model": "emb-model", "input": ["a", "b"],
+                                   "encoding_format": "float"}
 
 
 def test_openai_compat_embedder_orders_batch_by_index():
