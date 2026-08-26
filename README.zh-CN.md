@@ -167,6 +167,11 @@ Kimi K2 流水线构建于上述四个方法之上——每个机制都可溯源
 - ToolACE / k2 / ACEBench 的 agent prompts 多为从论文 prose 重建（`[INFERRED]`），非逐字复原；论文沉默超参一律 `[UNRESOLVED]` 必填、无捏造默认。
 - `requirements.txt` 是共享 venv 的冻结快照；依赖以 `pyproject.toml` 为准（可选组：`nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`）。
 
+## 规划一览
+
+- [ ] **集成 Kimi K3** —— 以新方法包 `methods/k3_agentic/` 接入下一代 K3 的 Agentic 数据合成流水线（一个 `MethodConfig` + 一个 `BasePipeline` + `@register_method`），共享组件原样复用。
+- [ ] **数据格式统一** —— 为全部 5 个方法的产物提供统一导出格式（以 OpenAI messages wire 形为基准：带 id 的 `tool_calls`、按 `tool_call_id` 配对的 `tool` 轮），并以加法旁路流补齐 k2 语料的工具调用序列化（历史记录形态由 golden tests 锁定、保持不变）。现状的格式族与缺口见 [docs/data-formats.md](docs/data-formats.md)。
+
 ## 参考文献
 
 | 论文 | 链接 |

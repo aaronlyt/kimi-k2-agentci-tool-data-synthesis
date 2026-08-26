@@ -175,6 +175,11 @@ The Kimi K2 pipeline builds on the four methods above — every mechanism is tra
 - Agent prompts in ToolACE / k2 / ACEBench are largely rebuilt from prose (`[INFERRED]`), not verbatim restorations; paper-silent hyperparameters are `[UNRESOLVED]` and required — no invented defaults.
 - `requirements.txt` is a frozen snapshot of the shared venv; `pyproject.toml` is authoritative (optional groups: `nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`).
 
+## Roadmap
+
+- [ ] **Kimi K3 integration** — add the next-generation K3 agentic data-synthesis pipeline as a new `methods/k3_agentic/` package (one `MethodConfig` + one `BasePipeline` + `@register_method`), reusing the shared components as-is.
+- [ ] **Unified data format** — one canonical export for all five methods' artifacts (OpenAI-messages wire shape as the baseline: `tool_calls` with ids, `tool` turns paired by `tool_call_id`), plus tool-call serialization for the k2 corpus via an additive sidecar stream (historical record shapes stay pinned by golden tests). Current format families and gaps: [docs/data-formats.md](docs/data-formats.md).
+
 ## References
 
 | Paper | Link |
