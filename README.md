@@ -2,13 +2,15 @@
 
 # toolsynth
 
-**A unified framework for reproducing tool-use data-synthesis methods**
+**A unified framework for reproducing tool-use / function-calling data-synthesis methods**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Methods](https://img.shields.io/badge/methods%20reproduced-6-brightgreen)
 ![API](https://img.shields.io/badge/LLM%20backend-OpenAI--compatible-orange)
+
+*For learning & research — independent, unofficial reproductions of the papers below.*
 
 Reproduces **six tool-use / task data-synthesis methods** — the **Kimi K2
 agentic pipeline**, the four methods it builds on (**Self-Instruct,
@@ -243,3 +245,13 @@ tags in `toolsynth/methods/k3_kg/docs/`.
 | ToolACE: Winning the Points of LLM Function Calling | [arXiv 2409.00920](https://arxiv.org/abs/2409.00920) |
 | Kimi K2: Open Agentic Intelligence | [arXiv 2507.20534](https://arxiv.org/abs/2507.20534) |
 | Kimi K3 §4.2.2: KG-guided task synthesis | reconstruction notes in [`toolsynth/methods/k3_kg/docs/`](toolsynth/methods/k3_kg/docs/) |
+
+## Disclaimer
+
+This project is provided **for learning and research purposes only**. It is an
+independent, unofficial reproduction of the papers listed above and is not
+affiliated with, endorsed by, or connected to their authors or Moonshot AI
+(Kimi). The code and any synthesized data are offered as-is, without warranty
+of any kind. Installation is local-only — `pip install -e .` from a checkout
+for development, or `pip install /path/to/toolsynth` to consume it; nothing is
+published to PyPI.

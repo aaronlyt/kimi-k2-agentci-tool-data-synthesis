@@ -5,15 +5,42 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "toolsynth"
 version = "0.1.0"
-description = "Unified framework for tool-use data-synthesis method reproductions (Kimi K2 §3.1.1 lineage + Kimi K3 §4.2.2 KG-guided synthesis)"
+description = "Unified framework for synthesizing tool-use / function-calling training data — faithful reproductions of ToolACE, ACEBench, AgentInstruct, Self-Instruct, Kimi K2 agentic & Kimi K3 KG-guided pipelines"
+keywords = [
+    "tool-use",
+    "function-calling",
+    "data-synthesis",
+    "synthetic-data",
+    "llm-agents",
+    "agentic",
+    "toolace",
+    "kimi-k2",
+]
 readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "aaronlyt" }]
 requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "httpx>=0.27",
+    "jsonschema>=4",
     "numpy>=1.26,<3",
     "openai>=1.50",
     "pydantic>=2.5,<3",
 ]
+
+[project.urls]
+Homepage = "https://github.com/aaronlyt/toolsynth"
+Repository = "https://github.com/aaronlyt/toolsynth"
+Issues = "https://github.com/aaronlyt/toolsynth/issues"
 
 [project.optional-dependencies]
 # Local NLL scoring (ToolACE Eq.1 complexity / k2 StudentModel) — local forward pass, never via API.

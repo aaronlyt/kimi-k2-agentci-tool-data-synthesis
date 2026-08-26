@@ -2,13 +2,15 @@
 
 # toolsynth
 
-**工具使用数据合成方法统一复现框架**
+**工具使用 / 函数调用数据合成方法统一复现框架**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-6-brightgreen)
 ![API](https://img.shields.io/badge/LLM%20%E5%90%8E%E7%AB%AF-OpenAI%20%E5%85%BC%E5%AE%B9-orange)
+
+*仅供学习与研究 —— 独立的非官方论文复现。*
 
 在一套统一的核心抽象上复现 **6 个工具使用 / 任务数据合成方法**：**Kimi K2
 Agentic 流水线**、它所构建于其上的 Self-Instruct、AgentInstruct、ACEBench、
@@ -234,3 +236,10 @@ Kimi K3（§4.2.2）是另一条谱系：自演化的分层概念 DAG 引导检�
 | ToolACE: Winning the Points of LLM Function Calling | [arXiv 2409.00920](https://arxiv.org/abs/2409.00920) |
 | Kimi K2: Open Agentic Intelligence | [arXiv 2507.20534](https://arxiv.org/abs/2507.20534) |
 | Kimi K3 §4.2.2：知识图谱引导任务合成 | 重构笔记见 [`toolsynth/methods/k3_kg/docs/`](toolsynth/methods/k3_kg/docs/) |
+
+## 免责声明
+
+本项目**仅供学习与研究用途**。它是对上表所列论文的独立、非官方复现，与论文作者
+及 Moonshot AI（Kimi）无任何关联，亦未获其认可。代码与合成数据按"现状"提供，
+不附带任何形式的保证。仅支持本地安装 —— 开发用 `pip install -e .`，使用方
+`pip install /path/to/toolsynth`；不发布到 PyPI。
