@@ -42,7 +42,7 @@ import logging
 import sys
 import threading
 import time
-from typing import Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from ..config import DEFAULT_P_JOINT, Budget, TargetDist
 from ..graph.concept_graph import ConceptGraph
@@ -56,6 +56,12 @@ from .phase_f_gate import quality_gate
 from ..tasks import Task
 
 _logger = logging.getLogger(__name__)
+
+#: Optional progress observer (framework integration wiring, NOT part of
+#: Alg-14): called from the B–F loop thread at phase / iteration boundaries
+#: with an event name and a JSON-serializable payload. ``None`` (default)
+#: keeps the migrated behaviour identical.
+TraceHook = Callable[[str, dict[str, Any]], None]
 
 
 class SynthesisStalled(RuntimeError):
@@ -89,6 +95,7 @@ def kg_guided_task_synthesis(
     max_resample: Optional[int] = None,
     concurrent: bool = True,
     poll_interval: float = 0.5,
+    on_event: Optional[TraceHook] = None,
 ) -> list[Task]:
     """Run the full KG-guided task-synthesis pipeline (Alg-14 / §2 lines 70–92).
 
@@ -113,6 +120,12 @@ def kg_guided_task_synthesis(
         concurrent: ``True`` (default) runs Phase A in a background thread;
             ``False`` runs Alg-4 to ``budget`` first, then the B–F loop.
         poll_interval: Sleep between warm-up / empty-node-set waits (seconds).
+        on_event: Optional progress observer (integration wiring). Emitted
+            events: ``phase-a-start`` / ``phase-a-done``; per B–F iteration
+            ``iter-start`` / ``sample`` / ``query`` / ``retrieve`` /
+            ``dispatch`` / ``synthesize`` / ``accepted`` / ``dropped``;
+            ``stalled`` / ``complete``. Called only from the B–F loop thread
+            (the background Phase A thread never emits).
 
     Returns:
         The list of accepted :class:`Task` objects (``len <= N_tasks``).
@@ -122,6 +135,10 @@ def kg_guided_task_synthesis(
             dropped at the Phase-F gate.
     """
     G = ConceptGraph.load(store)  # cold start (empty) when no checkpoint.
+
+    def _emit(name: str, **payload: Any) -> None:
+        if on_event is not None:
+            on_event(name, payload)
 
     stop_event: Optional[threading.Event] = None
     phase_a_thread: Optional[threading.Thread] = None
@@ -133,6 +150,7 @@ def kg_guided_task_synthesis(
     # valid tasks, so the failure is logged, NOT re-raised.
     phase_a_error: list = []
 
+    _emit("phase-a-start", concurrent=concurrent)
     if concurrent:
         # Phase A as a background, budget-bounded, checkpointing build appending
         # to the shared G (Alg-4; §2 line 95; §11 line 353).
@@ -167,8 +185,11 @@ def kg_guided_task_synthesis(
 
     tasks: list[Task] = []
     drops = 0
+    iteration = 0
     try:
         while len(tasks) < N_tasks:
+            iteration += 1
+            _emit("iter-start", iteration=iteration)
             snapshot = G.snapshot()  # consistent read view (Alg-3).
             node_set = sample_nodes(
                 snapshot,
@@ -188,24 +209,34 @@ def kg_guided_task_synthesis(
                     break
                 continue
 
+            _emit(
+                "sample", nodes=[getattr(node, "name", str(node)) for node in node_set]
+            )
             queries = formulate_queries(snapshot, node_set, ops)
+            _emit("query", n_queries=len(queries))
             materials = retrieve_materials(queries, ops)
+            _emit("retrieve", n_materials=len(materials))
             task_type = choose_task_type(
                 node_set, materials, target_dist, ops.rng
             )
+            _emit("dispatch", task_type=str(task_type))
             task = synthesize_task(
                 task_type, node_set, materials, snapshot, ops
             )
+            _emit("synthesize", kind=type(task).__name__)
 
             if quality_gate(task, ops):
                 tasks.append(task)
                 drops = 0
+                _emit("accepted", total=len(tasks))
             else:
                 drops += 1
+                _emit("dropped", drops=drops)
                 if (
                     max_consecutive_drops is not None
                     and drops >= max_consecutive_drops
                 ):
+                    _emit("stalled", drops=drops, tasks_so_far=len(tasks))
                     raise SynthesisStalled(drops, len(tasks), N_tasks)
     finally:
         # On exit: stop Phase A (cooperative cancel) — the checkpoint on disk is
@@ -224,5 +255,7 @@ def kg_guided_task_synthesis(
             _logger.error(
                 "Phase A background thread failed", exc_info=phase_a_error[0]
             )
+        _emit("phase-a-done", error=bool(phase_a_error))
 
+    _emit("complete", n_tasks=len(tasks))
     return tasks

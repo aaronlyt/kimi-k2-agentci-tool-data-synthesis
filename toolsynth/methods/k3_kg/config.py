@@ -30,7 +30,11 @@ Provenance of fields (from the source module):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Optional
+
+from toolsynth.core.config import MethodConfig
+from pydantic import Field
 
 
 # --- Method constants (cited) --------------------------------------------- #
@@ -228,12 +232,141 @@ def _coerce_target_dist(raw: Any) -> Optional[TargetDist]:
     )
 
 
+# --------------------------------------------------------------------------- #
+# Framework-facing method config                                              #
+# --------------------------------------------------------------------------- #
+
+
+class K3KGConfig(MethodConfig):
+    """Configuration for the K3 KG-guided task-synthesis method (``k3-kg``).
+
+    Resolution rides :class:`~toolsynth.core.config.MethodConfig` (root
+    ``config.local.py`` UPPERCASE keys bind same-named fields →
+    ``TOOLSYNTH__<FIELD>`` env → CLI overrides). Every default below is the
+    migrated reproduction's own default (the historical ``Config``
+    dataclass above) — no value is invented here. The chat endpoint
+    (``api_key`` / ``base_url`` / ``model``) rides the inherited
+    ``LLMSettings`` block (``DEFAULT_API_KEY`` / ``DEFAULT_BASE_URL`` /
+    ``DEFAULT_MODEL`` in ``config.local.py``, or ``OPENAI_API_KEY`` /
+    ``OPENAI_BASE_URL`` / ``TOOLSYNTH_MODEL`` env).
+
+    ``code_exec_verifier`` (a callable — not config-serializable) is a
+    constructor parameter on :class:`~toolsynth.methods.k3_kg.pipeline.K3KGPipeline`,
+    mirroring the historical ``Ops`` injection.
+    """
+
+    method = "k3-kg"
+
+    #: Target accepted-task count (Alg-14 ``N_tasks``; historical CLI default 10).
+    n_tasks: int = 10
+    #: Coarse-grained seed concepts for Phase A (Alg-4); default is the
+    #: reconstruction §3 line 112 【原文 Fig.9】 illustrative set.
+    seed_concepts: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_SEED_CONCEPTS)
+    )
+    #: Phase-A expansion budget keys → :class:`Budget` via ``_coerce_budget``
+    #: (Alg-4 【推断】); ``{}`` = unbounded (the source's self-evolving default).
+    budget: dict[str, Any] = Field(default_factory=dict)
+    #: Target sampling distribution keys → :class:`TargetDist` via
+    #: ``_coerce_target_dist`` (Alg-6); ``None`` = uniform.
+    target_dist: Optional[dict[str, Any]] = None
+    #: Graph checkpoint directory (resume + self-evolution across runs).
+    #: Resolved RELATIVE TO THE CWD — the historical semantics; pass an
+    #: absolute path when running from elsewhere. ``None`` = in-memory cold
+    #: start (still checkpointed there for the next run when set at runtime).
+    graph_store_dir: Optional[str] = None
+    #: Joint (related-node) sampling probability (Alg-6; §11 line 356 midpoint).
+    p_joint: float = DEFAULT_P_JOINT
+    #: Phase-B filter-miss redraws (Alg-6 boundary); ``None`` = no retries.
+    max_resample: Optional[int] = None
+    #: Phase-B warm-up threshold in nodes (Alg-14); ``None`` = no warm-up.
+    min_nodes_before_sampling: Optional[int] = None
+    #: Phase-F consecutive-drop cap (Alg-14); ``None`` = no cap. A finite value
+    #: enables the ``SynthesisStalled`` guard.
+    max_consecutive_drops: Optional[int] = None
+
+    # --- retrieval substrate --- #
+    #: JSON web-search backend descriptor (Alg-1) — endpoint / auth / field
+    #: mapping. ``None`` makes the default searcher raise a descriptive error
+    #: at call time (degrade loudly, never silent).
+    search_backend: Optional[dict[str, Any]] = None
+
+    # --- embedding substrate (separate-endpoint capable) --- #
+    #: Embedding model id (dedup + related recall vectors). Empty string makes
+    #: the shared embedder fail fast at construction.
+    embed_model: str = ""
+    #: Optional SEPARATE embedding endpoint base URL (chat provider without an
+    #: embedding API, e.g. DeepSeek chat + local Ollama); empty = share the
+    #: chat client.
+    embed_base_url: str = ""
+    #: API key for the separate embedding endpoint (placeholder for local servers).
+    embed_api_key: str = ""
+
+    # --- fetcher knobs --- #
+    jina_reader_base: str = DEFAULT_JINA_READER_BASE
+    fetch_timeout: Optional[float] = None
+
+    # --- schedule --- #
+    #: ``True`` runs Phase A to budget first, then the B–F loop in-process
+    #: (deterministic; the historical ``--sequential``). Default ``False`` =
+    #: background Phase-A thread + snapshot-decoupled loop.
+    sequential: bool = False
+
+    # --- output --- #
+    #: Tasks JSONL path; default ``<run_dir>/tasks.jsonl`` (one pydantic
+    #: ``model_dump()`` per line with a ``task_kind`` discriminator).
+    out: Optional[Path] = None
+
+    # MethodConfig declares ``seed: Optional[int] = None``; the K3 default is 0
+    # (deterministic sampling, the historical ``SEED``).
+    seed: int = 0
+
+    def to_ops_config(
+        self, *, code_exec_verifier: Optional[Callable[..., Any]] = None
+    ) -> Config:
+        """Build the internal :class:`Config` the migrated operators read.
+
+        The chat-endpoint fields come from the framework-resolved
+        ``LLMSettings``; everything else copies 1:1, with ``budget`` /
+        ``target_dist`` coerced through the migrated ``_coerce_*`` helpers so
+        the operator stack sees exactly the shapes it was written against.
+        """
+        return Config(
+            api_key=self.llm.api_key,
+            base_url=self.llm.base_url,
+            llm_model=self.llm.model,
+            embed_model=self.embed_model,
+            embed_base_url=self.embed_base_url,
+            embed_api_key=self.embed_api_key,
+            jina_reader_base=self.jina_reader_base,
+            fetch_timeout=self.fetch_timeout,
+            search_backend=self.search_backend,
+            seed_concepts=tuple(self.seed_concepts),
+            target_dist=_coerce_target_dist(self.target_dist),
+            graph_store_dir=self.graph_store_dir,
+            budget=_coerce_budget(self.budget),
+            p_joint=self.p_joint,
+            max_resample=self.max_resample,
+            min_nodes_before_sampling=self.min_nodes_before_sampling,
+            max_consecutive_drops=self.max_consecutive_drops,
+            code_exec_verifier=code_exec_verifier,
+            seed=self.seed,
+        )
+
+    def resolved_out(self) -> Path:
+        """The tasks output path (explicit or ``<run_dir>/tasks.jsonl``)."""
+        if self.out is not None:
+            return Path(self.out)
+        return self.resolved_output_dir() / "tasks.jsonl"
+
+
 __all__ = [
     "Budget",
     "Config",
     "DEFAULT_JINA_READER_BASE",
     "DEFAULT_P_JOINT",
     "DEFAULT_SEED_CONCEPTS",
+    "K3KGConfig",
     "TargetDist",
     "_coerce_budget",
     "_coerce_target_dist",

@@ -10,3 +10,8 @@ standalone reproduction (``operators/`` + ``graph/`` + ``phases/`` +
 the framework's ``MethodConfig`` / ``BasePipeline``. Source-paper documents
 live under ``docs/``.
 """
+
+from .config import K3KGConfig
+from .pipeline import K3KGPipeline
+
+__all__ = ["K3KGConfig", "K3KGPipeline"]
