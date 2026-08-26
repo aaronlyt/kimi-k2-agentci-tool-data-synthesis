@@ -96,6 +96,17 @@ result.payload             # 方法定义的结构化结果
 | k2-agentic | `python -m toolsynth run k2-agentic --seed <seed.json> --targets N --agents 1 --max-turns T ...`（smoke 开关：`--smoke-targets-real`、`--embed-backend`） |
 | k3-kg | `python -m toolsynth run k3-kg --n-tasks N --sequential --store ./kg_store --out runs/k3-kg/tasks.jsonl`（需在 `config.local.py` 配 `EMBED_MODEL` + `SEARCH_BACKEND`；chat 端点走默认 `LLMSettings` 块） |
 
+**各方法真实运行的配置项**
+
+| 方法 | 需要配置 | 说明 |
+|---|---|---|
+| self-instruct / agent-instruct / acebench | 一个 OpenAI 兼容 chat 端点（`config.local.py` 的 `DEFAULT_API_KEY` / `DEFAULT_BASE_URL` / `DEFAULT_MODEL`，或 `OPENAI_API_KEY` + `OPENAI_BASE_URL` + `TOOLSYNTH_MODEL` 环境变量） | 全部 LLM 调用均为真实调用 |
+| toolace | chat 端点 + 本地 Qwen checkpoint（`ToolACE/models/`） | Eq. 1 复杂度打分是**在你本机执行的前向计算——不发起任何 API 请求** |
+| k2-agentic | chat 端点 + 必填 `[UNRESOLVED]` 超参 + `QWEN_STUDENT_PATH`（本地 checkpoint） | 注意 smoke 默认值——见[测试与范围](#测试与范围) |
+| k3-kg | chat 端点 + `EMBED_MODEL`（chat 提供方无 embedding API 时另配 `EMBED_BASE_URL` / `EMBED_API_KEY`，如 DeepSeek + 本地 Ollama）+ `SEARCH_BACKEND`（JSON 网页搜索后端，如 SerpApi） | Jina-Reader 网页抓取是公开端点——无需 key、真实调用 |
+
+CLI 运行**永远构造真实客户端**：`Fake*` 测试替身只存在于测试中、只能经构造器参数注入——CLI 路径绝不会用到它们。
+
 ## 配置
 
 取值优先级：**CLI flag / `overrides` > 环境变量 > 根级 `config.local.py` > 方法默认**。
@@ -156,16 +167,42 @@ toolsynth/
 - **人读控制台日志**走 stdlib `logging`。`run` 子命令自带 `--log-level {DEBUG,INFO,WARNING,ERROR}`（默认取 `$TOOLSYNTH_LOG_LEVEL`，否则 INFO）——ToolACE 的流水线进度、ACEBench 的 `[construct]/[agent]/...` 阶段行（失败样本 WARNING + DEBUG 级 traceback）、AgentInstruct 的逐 seed 进度（默认 DEBUG，`AGENTINSTRUCT_VERBOSE` / `--verbose` 提升为 INFO）全部由这一个旋钮控制。程序化调用用 `toolsynth.cli.configure_logging("INFO")`。
 - **机器可读运行日志**始终开启、不受 verbosity 控制：每次 run 将逐 stage 计时与 `Alg-X` 溯源标签写入 `runs/<method>/<id>/debug/stages.jsonl`，另有事件流（`ctx.append`，如 `rollouts.jsonl`）与指标（`ctx.metric`）。
 
-## 测试
+## 测试与范围
+
+**method-only 复现** —— 不含训练、不含 benchmark 数字；"跑通"指机制与接线正确，不承诺论文规模的数据或质量指标。
+
+### 测试层次
 
 - **golden tests** —— `tests/golden/` 以脚本化的 `FakeLLMClient` 驱动每个方法，与已提交的 fixture JSON（`tests/golden/*.json`）精确比对；跨进程不确定性字段（如 hash id）显式掩码，k2-agentic 的 rollouts 为零掩码精确相等。`k3-kg` 另有 FakeOps golden（`tests/k3_kg/fixtures/tasks.jsonl`，字节级相等）。
 - **全套测试** —— `python -m pytest tests/ -q` = core 原语单测 + 各方法单测 + golden tests。
 
-方法间已知的语义分歧显式参数化，绝不静默合并：
+### 哪些方法测过完整流程
 
-- Process Accuracy：LCS（ACEBench 语义）vs 单调顺序子集（k2 拒绝采样）→ `MatchingStrategy`；
-- 多样性算子选择：均匀非空子集（ToolACE）vs 逐项 50%（k2）→ `strategy` 参数；
-- Eq. 1 无定义（响应零 token）：返回 `None` 跳过样本（ToolACE 规范）vs `0.0`（k2）；k2 路径取 `None`（文档记录）。
+| 方法 | 离线测试 | 真实端点端到端 |
+|---|---|---|
+| self-instruct | golden | ✅ 真实 DeepSeek（`deepseek-v4-flash`，小预算，2026-08） |
+| toolace | golden | ✅ 真实 DeepSeek |
+| k2-agentic | golden（rollouts 零掩码） | ✅ 真实 DeepSeek |
+| agent-instruct | golden | ❌ 尚无真实端点运行；17 个技能接线 3 个 |
+| acebench | 五模式 76 个 fake-client 单测 | ❌ 从未端到端；agent 模式任务引用为占位（Figure 28 未公开） |
+| k3-kg | FakeOps golden——**仅覆盖 Knowledge-QA 路径** | ❌ 集成版尚未对真实端点运行（其独立前身跑过：DeepSeek + 本地 Ollama embedding + SerpApi 搜索） |
+
+当前**没有任何测试覆盖**的部分：k3-kg 的 Coding / Vision 两个合成器、Alg-5 去重的四个挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）、并发 Phase-A 模式（golden 用的是 `--sequential`）。这些缺口已列入下方规划一览。
+
+### 配了 API 也不会真实——三个例外
+
+1. **k2-agentic 的 smoke 默认值** —— `k8s_sandbox=False` 时构建惰性 `FakeK8sSandbox`（仅 coding/SWE 域会走到），`embed_backend="tfidf"` 用本地 TF-IDF；真实 K8s / sentence-transformers 需显式开启（`k8s_sandbox=True`、`embed_backend="sentence-transformers"`）。无论哪种，LLM 调用都是真实的。
+2. **k3-kg 的 Vision 任务** —— code-exec verifier 是 callable，无法经配置/CLI 传入；只有 Python API 调用方能传 `code_exec_verifier=...`。CLI 下每个 Vision 候选都会在闸门被确定性拒绝（绝不产出不可验证的任务），因此 CLI 产物只含 Knowledge / Coding 两类。
+3. **本地计算组件不是 mock** —— toolace / k2 的 Qwen NLL 打分、k2 的 TF-IDF、ACEBench 沙盒都是在你本机真实执行的计算；它们只是不发起网络/API 请求。
+
+### 保真说明
+
+- ToolACE / k2 / ACEBench 的 agent prompts 多为从论文 prose 重建（`[INFERRED]`），非逐字复原；论文沉默超参一律 `[UNRESOLVED]` 必填、无捏造默认。
+- `requirements.txt` 是共享 venv 的冻结快照；依赖以 `pyproject.toml` 为准（可选组：`nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`）。
+- 方法间已知的语义分歧显式参数化，绝不静默合并：
+  - Process Accuracy：LCS（ACEBench 语义）vs 单调顺序子集（k2 拒绝采样）→ `MatchingStrategy`；
+  - 多样性算子选择：均匀非空子集（ToolACE）vs 逐项 50%（k2）→ `strategy` 参数；
+  - Eq. 1 无定义（响应零 token）：返回 `None` 跳过样本（ToolACE 规范）vs `0.0`（k2）；k2 路径取 `None`（文档记录）。
 
 ## 方法溯源
 
@@ -181,16 +218,10 @@ Kimi K3（§4.2.2）是另一条谱系：自演化的分层概念 DAG 引导检�
 （Knowledge QA / Coding / Vision），借鉴了 WebSailor / WebShaper 的机制——
 带溯源标签的重构见 `toolsynth/methods/k3_kg/docs/`。
 
-## 范围与保真声明
-
-- **method-only 复现** —— 不含训练、不含 benchmark 数字；"跑通"指机制与接线正确，不承诺论文规模的数据或质量指标。
-- **真实端点验证** —— self-instruct、toolace、k2-agentic 已在真实 DeepSeek 端点（`deepseek-v4-flash`，小预算，2026-08）端到端跑通并校验产物；ACEBench 由 fake-client 单测覆盖；k3-kg 由 FakeOps golden 覆盖（其独立前身曾在 DeepSeek + 本地 Ollama embedding + SerpApi 搜索的真实端点上运行）。
-- ToolACE / k2 / ACEBench 的 agent prompts 多为从论文 prose 重建（`[INFERRED]`），非逐字复原；论文沉默超参一律 `[UNRESOLVED]` 必填、无捏造默认。
-- `requirements.txt` 是共享 venv 的冻结快照；依赖以 `pyproject.toml` 为准（可选组：`nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`）。
-
 ## 规划一览
 
 - [x] **集成 Kimi K3** —— `methods/k3_kg/`（注册名 `k3-kg`）：Phase A 概念 DAG 构建 + Phase B–F 循环从独立复现版逐字迁移，新增共享 `llm/embedder.py` 原语（支持独立 embedding 端点）与加法式 trace hook；由 FakeOps golden 测试锁定。
+- [ ] **补齐测试覆盖缺口** —— `agent-instruct` 与集成版 `k3-kg` 的真实端点验证运行；k3-kg 的 Coding / Vision 合成器、Alg-5 去重挂接分支（EQUIVALENT / PARENT / CHILD / RELATED）与并发 Phase-A 模式的测试覆盖；待真实 Figure-28 任务可得后的 ACEBench 端到端运行。
 - [ ] **数据格式统一** —— 为全部方法的产物提供统一导出格式（以 OpenAI messages wire 形为基准：带 id 的 `tool_calls`、按 `tool_call_id` 配对的 `tool` 轮），并以加法旁路流补齐 k2 语料的工具调用序列化（历史记录形态由 golden tests 锁定、保持不变）。现状的格式族与缺口见 [docs/data-formats.md](docs/data-formats.md)。
 
 ## 参考文献

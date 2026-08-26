@@ -101,6 +101,17 @@ result.payload             # method-defined structured result
 | k2-agentic | `python -m toolsynth run k2-agentic --seed <seed.json> --targets N --agents 1 --max-turns T ...` (smoke switches: `--smoke-targets-real`, `--embed-backend`) |
 | k3-kg | `python -m toolsynth run k3-kg --n-tasks N --sequential --store ./kg_store --out runs/k3-kg/tasks.jsonl` (needs `EMBED_MODEL` + `SEARCH_BACKEND` in `config.local.py`; chat endpoint rides the default `LLMSettings` block) |
 
+**Per-method runtime requirements (for a real run)**
+
+| Method | Configure | Notes |
+|---|---|---|
+| self-instruct / agent-instruct / acebench | one OpenAI-compatible chat endpoint (`DEFAULT_API_KEY` / `DEFAULT_BASE_URL` / `DEFAULT_MODEL` in `config.local.py`, or `OPENAI_API_KEY` + `OPENAI_BASE_URL` + `TOOLSYNTH_MODEL` env) | all LLM calls are real |
+| toolace | chat endpoint + the local Qwen checkpoint (`ToolACE/models/`) | Eq. 1 complexity scoring is a **local forward pass on your machine — no API call** |
+| k2-agentic | chat endpoint + the required `[UNRESOLVED]` scalars + `QWEN_STUDENT_PATH` (local checkpoint) | watch the smoke defaults — see [Testing & scope](#testing--scope) |
+| k3-kg | chat endpoint + `EMBED_MODEL` (+ `EMBED_BASE_URL` / `EMBED_API_KEY` when the chat provider has no embedding API, e.g. DeepSeek + local Ollama) + `SEARCH_BACKEND` (JSON web-search backend, e.g. SerpApi) | Jina-Reader page fetching is a public endpoint — keyless, real |
+
+CLI runs always build **real** clients: the `Fake*` doubles live only in tests and are injectable solely via constructor arguments — the CLI path never touches them.
+
 ## Configuration
 
 Precedence: **CLI flags / `overrides` > environment variables > root
@@ -164,16 +175,42 @@ Two layers, one knob:
 - **Human console logs** go through stdlib `logging`. `run` provides `--log-level {DEBUG,INFO,WARNING,ERROR}` (default: `$TOOLSYNTH_LOG_LEVEL` or INFO) — ToolACE pipeline progress, ACEBench stage lines (`[construct]/[agent]/...`, failures as WARNING with DEBUG tracebacks) and AgentInstruct per-seed progress (DEBUG unless `AGENTINSTRUCT_VERBOSE` / `--verbose`) all answer to this single knob. Programmatic callers use `toolsynth.cli.configure_logging("INFO")`.
 - **Machine-readable run logs** are always on, independent of verbosity: every run writes per-stage timing and `Alg-X` provenance tags to `runs/<method>/<id>/debug/stages.jsonl`, plus event streams (`ctx.append`, e.g. `rollouts.jsonl`) and metrics (`ctx.metric`).
 
-## Testing
+## Testing & scope
+
+**Method-only reproduction** — no training, no benchmark numbers; "runs" means the mechanisms and wiring are correct, not paper-scale data or quality metrics.
+
+### Test layers
 
 - **Golden tests** — `tests/golden/` drives every method with a scripted `FakeLLMClient` and compares outputs against committed fixture JSON (`tests/golden/*.json`); cross-process nondeterministic fields (e.g. hash ids) are masked explicitly, and k2-agentic rollouts compare with zero masking. `k3-kg` has its own FakeOps golden (`tests/k3_kg/fixtures/tasks.jsonl`, byte-exact).
 - **Full suite** — `python -m pytest tests/ -q` = core-primitive unit tests + per-method unit tests + golden tests.
 
-Known semantic divergences between methods are parameterized explicitly, never silently merged:
+### Which methods have had their full flow tested
 
-- Process Accuracy: LCS (ACEBench) vs monotone ordered-subset (k2 rejection sampling) → `MatchingStrategy`;
-- Diversity-operator choice: uniform non-empty subset (ToolACE) vs per-item 50% (k2) → `strategy`;
-- Eq. 1 undefined (zero-token response): `None` + skip (ToolACE convention) vs `0.0` (k2); the k2 path takes `None` (documented).
+| Method | Offline tests | Real-endpoint end-to-end run |
+|---|---|---|
+| self-instruct | golden | ✅ real DeepSeek (`deepseek-v4-flash`, small budget, Aug 2026) |
+| toolace | golden | ✅ real DeepSeek |
+| k2-agentic | golden (rollouts zero-mask) | ✅ real DeepSeek |
+| agent-instruct | golden | ❌ no real-endpoint run yet; 3 of 17 skills wired |
+| acebench | 76 fake-client unit tests across the five modes | ❌ never end-to-end; agent-mode task refs are placeholders (Figure 28 unpublished) |
+| k3-kg | FakeOps golden — **Knowledge-QA path only** | ❌ integrated method not yet run against real endpoints (its standalone predecessor was: DeepSeek + local-Ollama embedding + SerpApi search) |
+
+Not covered by any test today: k3-kg's Coding / Vision synthesizers, the Alg-5 dedup attach branches (EQUIVALENT / PARENT / CHILD / RELATED), and the concurrent Phase-A mode (golden runs `--sequential`). These gaps are tracked as Roadmap items below.
+
+### Configured the API but still not real — three exceptions
+
+1. **k2-agentic smoke defaults** — `k8s_sandbox=False` builds an inert `FakeK8sSandbox` (only coding/SWE domains reach it) and `embed_backend="tfidf"` uses local TF-IDF; real K8s / sentence-transformers need explicit opt-in (`k8s_sandbox=True`, `embed_backend="sentence-transformers"`). The LLM calls are real either way.
+2. **k3-kg Vision tasks** — the code-exec verifier is a callable and cannot travel through config/CLI; only Python-API callers can pass `code_exec_verifier=...`. Under the CLI every Vision candidate is deterministically rejected at the gate (never emits an unverifiable task), so CLI output contains only Knowledge / Coding tasks.
+3. **Local-compute components are not mocks** — toolace / k2 Qwen NLL scoring, k2 TF-IDF and the ACEBench sandbox are genuine computations executed on your machine; they simply make no network/API calls.
+
+### Fidelity notes
+
+- Agent prompts in ToolACE / k2 / ACEBench are largely rebuilt from prose (`[INFERRED]`), not verbatim restorations; paper-silent hyperparameters are `[UNRESOLVED]` and required — no invented defaults.
+- `requirements.txt` is a frozen snapshot of the shared venv; `pyproject.toml` is authoritative (optional groups: `nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`).
+- Known semantic divergences between methods are parameterized explicitly, never silently merged:
+  - Process Accuracy: LCS (ACEBench) vs monotone ordered-subset (k2 rejection sampling) → `MatchingStrategy`;
+  - Diversity-operator choice: uniform non-empty subset (ToolACE) vs per-item 50% (k2) → `strategy`;
+  - Eq. 1 undefined (zero-token response): `None` + skip (ToolACE convention) vs `0.0` (k2); the k2 path takes `None` (documented).
 
 ## Method lineage
 
@@ -190,16 +227,10 @@ DAG guides retrieval-grounded task synthesis (Knowledge QA / Coding / Vision),
 borrowing WebSailor / WebShaper mechanisms — reconstruction with provenance
 tags in `toolsynth/methods/k3_kg/docs/`.
 
-## Scope & fidelity notes
-
-- **Method-only reproduction** — no training, no benchmark numbers; "runs" means the mechanisms and wiring are correct, not paper-scale data or quality metrics.
-- **Real-endpoint validated** — self-instruct, toolace and k2-agentic ran end-to-end against a real DeepSeek endpoint (`deepseek-v4-flash`, small budget, Aug 2026); ACEBench is covered by fake-client unit tests; k3-kg by its FakeOps golden (its standalone predecessor ran against real DeepSeek + local-Ollama embedding + SerpApi search endpoints).
-- Agent prompts in ToolACE / k2 / ACEBench are largely rebuilt from prose (`[INFERRED]`), not verbatim restorations; paper-silent hyperparameters are `[UNRESOLVED]` and required — no invented defaults.
-- `requirements.txt` is a frozen snapshot of the shared venv; `pyproject.toml` is authoritative (optional groups: `nll` / `rouge` / `embed` / `finetune` / `sandbox` / `test`).
-
 ## Roadmap
 
 - [x] **Kimi K3 integration** — `methods/k3_kg/` (registered `k3-kg`): Phase A concept-DAG build + Phase B–F loop migrated verbatim from the standalone reproduction, with a new shared `llm/embedder.py` primitive (separate-endpoint capable) and an additive trace hook; pinned by a FakeOps golden test.
+- [ ] **Close the test-coverage gaps** — real-endpoint validation runs for `agent-instruct` and the integrated `k3-kg`; k3-kg test coverage for the Coding / Vision synthesizers, the Alg-5 dedup attach branches (EQUIVALENT / PARENT / CHILD / RELATED) and the concurrent Phase-A mode; an ACEBench end-to-end run once real Figure-28 tasks are available.
 - [ ] **Unified data format** — one canonical export for all methods' artifacts (OpenAI-messages wire shape as the baseline: `tool_calls` with ids, `tool` turns paired by `tool_call_id`), plus tool-call serialization for the k2 corpus via an additive sidecar stream (historical record shapes stay pinned by golden tests). Current format families and gaps: [docs/data-formats.md](docs/data-formats.md).
 
 ## References
