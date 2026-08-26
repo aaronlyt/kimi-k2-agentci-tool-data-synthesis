@@ -10,9 +10,9 @@
 ![Methods](https://img.shields.io/badge/methods%20reproduced-5-brightgreen)
 ![API](https://img.shields.io/badge/LLM%20backend-OpenAI--compatible-orange)
 
-Reproduces the **Kimi K2 §3.1.1 agentic tool-use data-synthesis pipeline**
-together with its four ancestor methods — Self-Instruct, AgentInstruct,
-ACEBench and ToolACE — on one set of core abstractions: each paper is a
+Reproduces the **Kimi K2 agentic tool-use data-synthesis pipeline** and the
+four methods it builds on — Self-Instruct, AgentInstruct, ACEBench and
+ToolACE — on one set of core abstractions: each paper is a
 self-contained package over shared LLM / schema / generation /
 verification / evaluation / environment components, and behavior is pinned
 by golden tests.
@@ -37,7 +37,7 @@ by golden tests.
 | `agent-instruct` | [AgentInstruct (arXiv 2407.03502)](https://arxiv.org/abs/2407.03502) | SkillRegistry (17 skills, 3 wired) + three flows |
 | `acebench` | [ACEBench (arXiv 2501.12851)](https://arxiv.org/abs/2501.12851) | single pipeline, five modes (construct / special / agent / grade / overall) |
 | `toolace` | [ToolACE (arXiv 2409.00920)](https://arxiv.org/abs/2409.00920) | TSS → SDG (G4 loop) → DLV cascade |
-| `k2-agentic` | [Kimi K2 §3.1.1 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4-stage fusion pipeline, hybrid environment routing |
+| `k2-agentic` | [Kimi K2 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4-stage fusion pipeline, hybrid environment routing |
 
 Each method ships its paper and implementation notes under `toolsynth/methods/<method>/docs/`.
 
@@ -159,7 +159,7 @@ Known semantic divergences between methods are parameterized explicitly, never s
 
 ## Method lineage
 
-K2 §3.1.1 fuses its ancestors — every mechanism is traceable
+The Kimi K2 pipeline builds on the four methods above — every mechanism is traceable
 (details in `toolsynth/methods/k2_agentic/docs/`):
 
 - Stage 1 tool synthesis ← ToolACE TSS + Self-Instruct dedup

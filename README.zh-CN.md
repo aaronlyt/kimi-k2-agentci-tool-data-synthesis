@@ -10,8 +10,8 @@
 ![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-5-brightgreen)
 ![API](https://img.shields.io/badge/LLM%20%E5%90%8E%E7%AB%AF-OpenAI%20%E5%85%BC%E5%AE%B9-orange)
 
-在一套统一的核心抽象上复现 **Kimi K2 §3.1.1 的 Agentic 工具使用数据合成流水线**
-及其四个"祖先"方法——Self-Instruct、AgentInstruct、ACEBench、ToolACE：每篇论文是
+在一套统一的核心抽象上复现 **Kimi K2 的 Agentic 工具使用数据合成流水线**
+与 Self-Instruct、AgentInstruct、ACEBench、ToolACE 四个方法：每篇论文是
 `methods/` 下一个自包含的包，共享 LLM / schema / 生成 / 验证 / 评测 / 环境组件，
 行为由 golden tests 锁定。
 
@@ -35,7 +35,7 @@
 | `agent-instruct` | [AgentInstruct (arXiv 2407.03502)](https://arxiv.org/abs/2407.03502) | SkillRegistry（17 技能，3 个已接线）+ 三条 flow |
 | `acebench` | [ACEBench (arXiv 2501.12851)](https://arxiv.org/abs/2501.12851) | 单 pipeline 五模式（construct / special / agent / grade / overall） |
 | `toolace` | [ToolACE (arXiv 2409.00920)](https://arxiv.org/abs/2409.00920) | TSS → SDG（G4 循环）→ DLV 级联 |
-| `k2-agentic` | [Kimi K2 §3.1.1 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4 stage 融合流水线，混合环境路由 |
+| `k2-agentic` | [Kimi K2 (arXiv 2507.20534)](https://arxiv.org/abs/2507.20534) | 4 stage 融合流水线，混合环境路由 |
 
 每个方法的论文原文与实现笔记在 `toolsynth/methods/<method>/docs/`。
 
@@ -151,7 +151,7 @@ toolsynth/
 
 ## 方法溯源
 
-K2 §3.1.1 是对祖先方法的融合——每个机制都可溯源
+Kimi K2 流水线构建于上述四个方法之上——每个机制都可溯源
 （详见 `toolsynth/methods/k2_agentic/docs/`）：
 
 - Stage 1 工具生成 ← ToolACE TSS + Self-Instruct 去重
