@@ -9,7 +9,9 @@ per-call recording for call-order assertions.
 
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+import hashlib
+import math
+from typing import Any, Optional, Sequence, Union
 
 from toolsynth.llm.base import BaseLLMClient, ChatCompletion, ChatMessage
 
@@ -101,4 +103,30 @@ class FakeLLMClient(BaseLLMClient):
         )
 
 
-__all__ = ["FakeLLMClient"]
+class FakeEmbedder:
+    """Deterministic hash-embedding test double (no network, no model).
+
+    Each text maps to a stable unit vector: the sha256 digest of the text
+    scaled to ``[0, 1]`` and L2-normalized. Deterministic across processes and
+    ``PYTHONHASHSEED`` (hashlib, not ``hash()``), so golden fixtures can
+    compare embeddings exactly.
+    """
+
+    def __init__(self, dim: int = 32) -> None:
+        self.dim = dim
+
+    def embed(self, text: Union[str, list[str]]) -> Union[list[float], list[list[float]]]:
+        if isinstance(text, str):
+            return self._vector(text)
+        return [self._vector(item) for item in text]
+
+    def _vector(self, text: str) -> list[float]:
+        digest = hashlib.sha256(text.encode("utf-8")).digest()
+        values = [byte / 255.0 for byte in digest[: self.dim]]
+        while len(values) < self.dim:
+            values.append(0.0)
+        norm = math.sqrt(sum(value * value for value in values)) or 1.0
+        return [value / norm for value in values]
+
+
+__all__ = ["FakeEmbedder", "FakeLLMClient"]

@@ -19,6 +19,7 @@ from toolsynth.llm.base import (
     ChatMessage,
     LLMCallError,
 )
+from toolsynth.llm.embedder import Embedder, OpenAICompatEmbedder
 from toolsynth.llm.json_utils import extract_json_text, strip_unknown
 from toolsynth.llm.local_nll import BaseNLLErrorScorer, LocalCausalLMNLLScorer
 
@@ -27,8 +28,10 @@ __all__ = [
     "BaseNLLErrorScorer",
     "ChatCompletion",
     "ChatMessage",
+    "Embedder",
     "LLMCallError",
     "LocalCausalLMNLLScorer",
+    "OpenAICompatEmbedder",
     "extract_json_text",
     "strip_unknown",
 ]

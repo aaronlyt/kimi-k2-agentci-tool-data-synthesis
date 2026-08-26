@@ -204,3 +204,72 @@ def test_openai_compat_chat_n_server_n_then_fallback():
     # And once probed False, a later n>1 call goes straight sequential.
     client3_transport = client2._client
     assert client3_transport.outcomes == []
+
+
+# --- embedder ------------------------------------------------------------------
+
+
+class _EmbeddingsTransport:
+    """Stands in for openai.OpenAI(): scripted embeddings responses."""
+
+    def __init__(self, vectors: list[list[float]], *, shuffle_indices: bool = False) -> None:
+        self._vectors = list(vectors)
+        self._shuffle = shuffle_indices
+        self.calls: list[dict[str, Any]] = []
+
+        def _create(**kwargs):
+            self.calls.append(kwargs)
+            inputs = kwargs["input"]
+            items = list(inputs) if isinstance(inputs, list) else [inputs]
+            if self._shuffle:
+                items = list(reversed(items))
+            data = [
+                SimpleNamespace(index=i, embedding=self._vectors[i])
+                for i, _ in enumerate(items)
+            ]
+            if self._shuffle:
+                data = list(reversed(data))  # unordered response order
+            return SimpleNamespace(data=data)
+
+        self.embeddings = SimpleNamespace(create=_create)
+
+
+def test_openai_compat_embedder_single_and_batch():
+    from toolsynth.llm.embedder import OpenAICompatEmbedder
+
+    transport = _EmbeddingsTransport([[0.1, 0.2], [0.3, 0.4]])
+    embedder = OpenAICompatEmbedder("emb-model", client=transport)
+    assert embedder.embed("one text") == [0.1, 0.2]
+    assert embedder.embed(["a", "b"]) == [[0.1, 0.2], [0.3, 0.4]]
+    assert transport.calls[0] == {"model": "emb-model", "input": "one text"}
+    assert transport.calls[1] == {"model": "emb-model", "input": ["a", "b"]}
+
+
+def test_openai_compat_embedder_orders_batch_by_index():
+    from toolsynth.llm.embedder import OpenAICompatEmbedder
+
+    transport = _EmbeddingsTransport([[0.1, 0.2], [0.3, 0.4]], shuffle_indices=True)
+    embedder = OpenAICompatEmbedder("m", client=transport)
+    # Response rows come back index-descending; order must still match input.
+    assert embedder.embed(["a", "b"]) == [[0.1, 0.2], [0.3, 0.4]]
+
+
+def test_openai_compat_embedder_empty_model_fails_fast():
+    from toolsynth.llm.embedder import OpenAICompatEmbedder
+
+    with pytest.raises(ValueError, match="embedding model"):
+        OpenAICompatEmbedder("")
+
+
+def test_fake_embedder_deterministic_and_unit_norm():
+    from toolsynth.llm.fake import FakeEmbedder
+
+    embedder = FakeEmbedder()
+    vec = embedder.embed("concept node")
+    assert len(vec) == 32
+    assert vec == FakeEmbedder().embed("concept node")  # stable across instances
+    assert vec != FakeEmbedder().embed("other concept")
+    assert abs(sum(v * v for v in vec) - 1.0) < 1e-9
+    batch = embedder.embed(["a", "b"])
+    assert batch == [embedder.embed("a"), embedder.embed("b")]
+    assert len(FakeEmbedder(dim=8).embed("a")) == 8
