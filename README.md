@@ -2,23 +2,32 @@
 
 # toolsynth
 
-**A unified framework for reproducing tool-use / function-calling data-synthesis methods**
+**Six tool-use / function-calling data-synthesis papers, one reproducible framework**
+
+[![CI](https://github.com/aaronlyt/toolsynth/actions/workflows/ci.yml/badge.svg)](https://github.com/aaronlyt/toolsynth/actions/workflows/ci.yml)
+[![Coverage](https://raw.githubusercontent.com/aaronlyt/toolsynth/badges/coverage.svg)](https://github.com/aaronlyt/toolsynth/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/toolsynth)](https://pypi.org/project/toolsynth/)
+[![Python](https://img.shields.io/pypi/pyversions/toolsynth)](https://pypi.org/project/toolsynth/)
+![Methods](https://img.shields.io/badge/methods%20reproduced-6-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Methods](https://img.shields.io/badge/methods%20reproduced-6-brightgreen)
-![API](https://img.shields.io/badge/LLM%20backend-OpenAI--compatible-orange)
+<img src="docs/assets/demo.gif" alt="toolsynth terminal demo" width="100%">
 
-*For learning & research — independent, unofficial reproductions of the papers below.*
+```bash
+pip install toolsynth
+export OPENAI_API_KEY=sk-... OPENAI_BASE_URL=https://api.deepseek.com TOOLSYNTH_MODEL=deepseek-chat
+python -m toolsynth run self-instruct --target 176
+```
 
-Reproduces **six tool-use / task data-synthesis methods** — the **Kimi K2
-agentic pipeline**, the four methods it builds on (**Self-Instruct,
-AgentInstruct, ACEBench, ToolACE**), and the **Kimi K3 §4.2.2 KG-guided task
-synthesis** — on one set of core abstractions: each paper is a
-self-contained package over shared LLM / schema / generation /
-verification / evaluation / environment components, and behavior is pinned
-by golden tests.
+*Independent, unofficial research reproductions: the **Kimi K2 agentic data
+pipeline**, the four methods it builds on (**Self-Instruct, AgentInstruct,
+ACEBench, ToolACE**), and **Kimi K3 §4.2.2 KG-guided task synthesis** — each
+paper a self-contained package over shared LLM / schema / generation /
+verification / evaluation components, behavior pinned by golden tests.*
+
+[Methods](#methods) · [Installation](#installation) · [Quickstart](#quickstart) · [Architecture](#architecture) · [Data formats](docs/data-formats.md)
 
 </div>
 
@@ -47,6 +56,14 @@ Each method ships its paper and implementation notes under `toolsynth/methods/<m
 The exact on-disk data formats of all artifacts (with a training-oriented comparison across methods) are documented in [docs/data-formats.md](docs/data-formats.md).
 
 ## Installation
+
+From PyPI (recommended):
+
+```bash
+pip install toolsynth
+```
+
+Or from source:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -184,7 +201,7 @@ Two layers, one knob:
 ### Test layers
 
 - **Golden tests** — `tests/golden/` drives every method with a scripted `FakeLLMClient` and compares outputs against committed fixture JSON (`tests/golden/*.json`); cross-process nondeterministic fields (e.g. hash ids) are masked explicitly, and k2-agentic rollouts compare with zero masking. `k3-kg` has its own FakeOps golden (`tests/k3_kg/fixtures/tasks.jsonl`, byte-exact).
-- **Full suite** — `python -m pytest tests/ -q` = core-primitive unit tests + per-method unit tests + golden tests.
+- **Full suite** — `python -m pytest tests/` = core-primitive unit tests + per-method unit tests + golden tests.
 
 ### Which methods have had their full flow tested
 
@@ -252,6 +269,5 @@ This project is provided **for learning and research purposes only**. It is an
 independent, unofficial reproduction of the papers listed above and is not
 affiliated with, endorsed by, or connected to their authors or Moonshot AI
 (Kimi). The code and any synthesized data are offered as-is, without warranty
-of any kind. Installation is local-only — `pip install -e .` from a checkout
-for development, or `pip install /path/to/toolsynth` to consume it; nothing is
-published to PyPI.
+of any kind. Install from PyPI (`pip install toolsynth`) or from a checkout for
+development (`pip install -e .`).

@@ -2,21 +2,31 @@
 
 # toolsynth
 
-**工具使用 / 函数调用数据合成方法统一复现框架**
+**六个工具使用 / 函数调用数据合成论文方法，一个可复现框架**
+
+[![CI](https://github.com/aaronlyt/toolsynth/actions/workflows/ci.yml/badge.svg)](https://github.com/aaronlyt/toolsynth/actions/workflows/ci.yml)
+[![Coverage](https://raw.githubusercontent.com/aaronlyt/toolsynth/badges/coverage.svg)](https://github.com/aaronlyt/toolsynth/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/toolsynth)](https://pypi.org/project/toolsynth/)
+[![Python](https://img.shields.io/pypi/pyversions/toolsynth)](https://pypi.org/project/toolsynth/)
+![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-6-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Methods](https://img.shields.io/badge/%E5%B7%B2%E5%A4%8D%E7%8E%B0%E6%96%B9%E6%B3%95-6-brightgreen)
-![API](https://img.shields.io/badge/LLM%20%E5%90%8E%E7%AB%AF-OpenAI%20%E5%85%BC%E5%AE%B9-orange)
+<img src="docs/assets/demo.gif" alt="toolsynth 终端演示" width="100%">
 
-*仅供学习与研究 —— 独立的非官方论文复现。*
+```bash
+pip install toolsynth
+export OPENAI_API_KEY=sk-... OPENAI_BASE_URL=https://api.deepseek.com TOOLSYNTH_MODEL=deepseek-chat
+python -m toolsynth run self-instruct --target 176
+```
 
-在一套统一的核心抽象上复现 **6 个工具使用 / 任务数据合成方法**：**Kimi K2
-Agentic 流水线**、它所构建于其上的 Self-Instruct、AgentInstruct、ACEBench、
-ToolACE 四个方法，以及 **Kimi K3 §4.2.2 的知识图谱引导任务合成**。每篇论文是
-`methods/` 下一个自包含的包，共享 LLM / schema / 生成 / 验证 / 评测 / 环境组件，
-行为由 golden tests 锁定。
+*独立的非官方研究复现：**Kimi K2 Agentic 数据流水线**、它构建于其上的
+Self-Instruct、AgentInstruct、ACEBench、ToolACE 四个方法，以及 **Kimi K3
+§4.2.2 知识图谱引导任务合成**。每篇论文是 `methods/` 下一个自包含的包，共享
+LLM / schema / 生成 / 验证 / 评测 / 环境组件，行为由 golden tests 锁定。*
+
+[方法一览](#方法一览) · [安装](#安装) · [快速开始](#快速开始) · [架构](#架构) · [数据格式](docs/data-formats.md)
 
 </div>
 
@@ -45,6 +55,14 @@ ToolACE 四个方法，以及 **Kimi K3 §4.2.2 的知识图谱引导任务合�
 全部产物的确切数据格式说明（含跨方法的训练视角对照）见 [docs/data-formats.md](docs/data-formats.md)。
 
 ## 安装
+
+从 PyPI 安装（推荐）：
+
+```bash
+pip install toolsynth
+```
+
+或从源码安装：
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -241,5 +259,5 @@ Kimi K3（§4.2.2）是另一条谱系：自演化的分层概念 DAG 引导检�
 
 本项目**仅供学习与研究用途**。它是对上表所列论文的独立、非官方复现，与论文作者
 及 Moonshot AI（Kimi）无任何关联，亦未获其认可。代码与合成数据按"现状"提供，
-不附带任何形式的保证。仅支持本地安装 —— 开发用 `pip install -e .`，使用方
-`pip install /path/to/toolsynth`；不发布到 PyPI。
+不附带任何形式的保证。可从 PyPI 安装（`pip install toolsynth`），开发用
+`pip install -e .`。
