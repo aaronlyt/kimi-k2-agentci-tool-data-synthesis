@@ -61,3 +61,6 @@ include = ["toolsynth*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# tests import helpers package-style (from tests.acebench.fakes import ...);
+# keep the repo root importable regardless of invocation style (bare `pytest`)
+pythonpath = ["."]
